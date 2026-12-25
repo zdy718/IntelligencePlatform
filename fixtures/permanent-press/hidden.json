@@ -1,0 +1,46 @@
+{
+  "caseId": "C0042",
+  "note": "Discovery outcomes are kept apart from visible evidence. A curious visitor can read this file in developer tools; nothing depends on its secrecy.",
+  "found": {
+    "targetId": "D03-interior",
+    "methodId": "corners"
+  },
+  "misses": {
+    "D03-interior:shake": "The cover flapped impressively. Nothing fell out. Something may be lodged in a corner."
+  },
+  "candidateKind": "individual",
+  "discovery": {
+    "id": "E07",
+    "type": "Inspection",
+    "title": "Inspector checks both inner corners and photographs yellow stitching",
+    "establishes": "A candidate matching S042 has been recovered",
+    "detail": "A black crew sock was lodged in the far inner corner of D03. Yellow stitching visible at the heel. Photographed before handling.",
+    "source": "Investigator (visitor)",
+    "subjects": [
+      "D03",
+      "S042"
+    ],
+    "figure": "heel-recovered"
+  },
+  "confirmation": {
+    "id": "E08",
+    "type": "Identification",
+    "title": "Operator compares repair with intake image and confirms identity",
+    "establishes": "S042 recovered inside D03. Close the case",
+    "detail": "Fourteen yellow stitches, same spacing and position as the intake photograph [R42].",
+    "source": "Operator A",
+    "subjects": [
+      "S042",
+      "D03"
+    ],
+    "figure": "heel-compare"
+  },
+  "recoveredFrom": "D03",
+  "stamp": "FOUND IN LINENS",
+  "report": {
+    "findingPhrase": "a sock with matching yellow stitching",
+    "confirmationPhrase": "The operator confirmed the repair against the intake photograph",
+    "closingLine": "The Bureau withdraws its request to interview the dryer.",
+    "recommendation": "Unfold bedding before opening a second investigation."
+  }
+}

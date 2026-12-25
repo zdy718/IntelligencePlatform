@@ -1,0 +1,43 @@
+{
+  "caseId": "C0043",
+  "note": "Discovery outcomes are kept apart from visible evidence. Nothing depends on their secrecy.",
+  "found": {
+    "targetId": "W01-drum",
+    "methodId": "seal_fold"
+  },
+  "misses": {},
+  "candidateKind": "group",
+  "discovery": {
+    "id": "E15",
+    "type": "Inspection",
+    "title": "Black crew sock found folded inside the W01 door seal",
+    "establishes": "A sock compatible with G09 has been recovered. It has no distinguishing features",
+    "detail": "Located in the lower fold of the washer door seal. Black, crew length, size L. Six candidates share the same alibi.",
+    "source": "Investigator (visitor)",
+    "subjects": [
+      "W01",
+      "G09"
+    ],
+    "figure": "plain-recovered"
+  },
+  "confirmation": {
+    "id": "E16",
+    "type": "Group acceptance",
+    "title": "Operator accepts the recovered sock into G09",
+    "establishes": "G09 count restored to six. Individual identity unresolved",
+    "detail": "Accepted on compatibility alone: black, crew, size L. No individual identification was attempted or possible.",
+    "source": "Operator A",
+    "subjects": [
+      "G09"
+    ],
+    "figure": "plain-compare"
+  },
+  "recoveredFrom": "W01",
+  "stamp": "COUNT RECONCILED",
+  "report": {
+    "findingPhrase": "a black crew sock compatible with G09 and bearing no distinguishing features",
+    "confirmationPhrase": "The operator accepted it into G09 on compatibility alone",
+    "closingLine": "The washer is not accused of anything. The door-seal fold has been added to the search rules.",
+    "recommendation": "Fold back the washer door seal before opening a second investigation."
+  }
+}

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sock.Api/Sock.Api.csproj" />
+    <Project Path="src/Sock.Domain/Sock.Domain.csproj" />
+    <Project Path="src/Sock.Infrastructure/Sock.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sock.Api.Tests/Sock.Api.Tests.csproj" />
+    <Project Path="tests/Sock.Domain.Tests/Sock.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

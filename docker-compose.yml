@@ -1,0 +1,19 @@
+# Local PostgreSQL for the household API (milestone 4). Development credentials only.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: sock
+      POSTGRES_USER: sock
+      POSTGRES_PASSWORD: sock
+    ports:
+      - "5432:5432"
+    volumes:
+      - sock-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sock -d sock"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  sock-db:

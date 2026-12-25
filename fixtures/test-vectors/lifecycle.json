@@ -1,0 +1,23 @@
+{
+  "description": "Case lifecycle transitions. Shared by vitest and xUnit.",
+  "transitions": [
+    { "from": "open", "command": "start_investigation", "to": "investigating" },
+    { "from": "investigating", "command": "record_negative_inspection", "to": "investigating" },
+    { "from": "investigating", "command": "record_candidate", "to": "candidate_found" },
+    { "from": "candidate_found", "command": "reject_match", "to": "investigating" },
+    { "from": "candidate_found", "command": "defer_match", "to": "candidate_found" },
+    { "from": "candidate_found", "command": "confirm_match", "to": "closed" },
+    { "from": "closed", "command": "reopen", "to": "investigating", "requires": ["reason", "evidenceId"] },
+    { "from": "investigating", "command": "confirm_match", "error": "No candidate awaiting identification" },
+    { "from": "open", "command": "reject_match", "error": "No candidate awaiting identification" },
+    { "from": "closed", "command": "record_candidate", "error": "Case is closed" }
+  ],
+  "containment": {
+    "edges": [ ["D03", "bed"], ["bed", "bedroom"], ["B02", "bedroom"] ],
+    "attempts": [
+      { "child": "B02", "parent": "B02", "accepted": false },
+      { "child": "bedroom", "parent": "D03", "accepted": false },
+      { "child": "D03", "parent": "chair", "accepted": true }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "description": "Search model vectors (invented demo-v1 assumptions). Shared by vitest and xUnit.",
+  "targets": [
+    { "id": "D03-interior", "prior": 0.40, "detection": 0.90, "seconds": 30, "rate": 0.72 },
+    { "id": "B02-interior", "prior": 0.25, "detection": 0.80, "seconds": 10, "rate": 1.2 },
+    { "id": "Y01-drum", "prior": 0.20, "detection": 0.95, "seconds": 20, "rate": 0.57 },
+    { "id": "route", "prior": 0.10, "detection": 0.60, "seconds": 60, "rate": 0.06 }
+  ],
+  "elsewhere": { "id": "elsewhere", "prior": 0.05 },
+  "ranking": {
+    "mostLikely": ["D03-interior", "B02-interior", "Y01-drum", "route"],
+    "quickestPayoff": ["B02-interior", "D03-interior", "Y01-drum", "route"]
+  },
+  "updates": [
+    {
+      "name": "Empty basket inspection",
+      "inspections": [ { "targetId": "B02-interior", "method": "empty_and_inspect", "coverage": "interior_and_rim", "detection": 0.80 } ],
+      "acceptedInspections": 1,
+      "posterior": { "D03-interior": 0.50, "B02-interior": 0.0625, "Y01-drum": 0.25, "route": 0.125, "elsewhere": 0.0625 }
+    },
+    {
+      "name": "Same negative search submitted twice",
+      "inspections": [
+        { "targetId": "B02-interior", "method": "empty_and_inspect", "coverage": "interior_and_rim", "detection": 0.80 },
+        { "targetId": "B02-interior", "method": "empty_and_inspect", "coverage": "interior_and_rim", "detection": 0.80 }
+      ],
+      "acceptedInspections": 1,
+      "posterior": { "D03-interior": 0.50, "B02-interior": 0.0625, "Y01-drum": 0.25, "route": 0.125, "elsewhere": 0.0625 }
+    },
+    {
+      "name": "A more thorough second method adds evidence",
+      "inspections": [
+        { "targetId": "B02-interior", "method": "empty_and_inspect", "coverage": "interior_and_rim", "detection": 0.80 },
+        { "targetId": "B02-interior", "method": "invert", "coverage": "liner_removed_inverted", "detection": 0.75 }
+      ],
+      "acceptedInspections": 2,
+      "posterior": { "D03-interior": 0.5245901639344263, "B02-interior": 0.01639344262295082, "Y01-drum": 0.26229508196721313, "route": 0.13114754098360656, "elsewhere": 0.06557377049180328 }
+    }
+  ]
+}

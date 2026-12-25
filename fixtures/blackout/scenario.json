@@ -1,0 +1,172 @@
+{
+  "caseId": "C0043",
+  "operation": "Operation Blackout",
+  "household": "Fictional household 7 (public case file)",
+  "date": "2026-12-21",
+  "utcOffset": "-06:00",
+  "loadId": "L18",
+  "subject": {
+    "kind": "group",
+    "id": "G09",
+    "label": "G09, one of six visually identical black crew socks",
+    "identityPanel": "Any one of six"
+  },
+  "openedAt": "2026-12-21T20:31",
+  "investigationStartsAt": "2026-12-21T20:35",
+  "startPosition": "bedroom",
+  "objects": [
+    { "id": "S101", "type": "sock", "label": "Black crew (G09)", "pattern": "plain", "color": "#1d1f22", "size": "L", "cuff": "crew", "features": [] },
+    { "id": "S102", "type": "sock", "label": "Black crew (G09)", "pattern": "plain", "color": "#1d1f22", "size": "L", "cuff": "crew", "features": [] },
+    { "id": "S103", "type": "sock", "label": "Black crew (G09)", "pattern": "plain", "color": "#1d1f22", "size": "L", "cuff": "crew", "features": [] },
+    { "id": "S104", "type": "sock", "label": "Black crew (G09)", "pattern": "plain", "color": "#1d1f22", "size": "L", "cuff": "crew", "features": [] },
+    { "id": "S105", "type": "sock", "label": "Black crew (G09)", "pattern": "plain", "color": "#1d1f22", "size": "L", "cuff": "crew", "features": [] },
+    { "id": "S106", "type": "sock", "label": "Black crew (G09)", "pattern": "plain", "color": "#1d1f22", "size": "L", "cuff": "crew", "features": [] },
+    { "id": "G09", "type": "group", "label": "Interchangeable group G09", "rule": "Black crew, size L, no distinguishing features", "baseline": 6 },
+    { "id": "B02", "type": "container", "label": "Blue basket B02", "portable": true },
+    { "id": "W01", "type": "appliance", "label": "Washer W01", "room": "laundry" },
+    { "id": "Y01", "type": "appliance", "label": "Dryer Y01", "room": "laundry" },
+    { "id": "L18", "type": "load", "label": "Load L18, dark socks" },
+    { "id": "X01", "type": "sock", "label": "Unregistered red ankle sock", "pattern": "plain", "color": "#b0413e", "size": "S", "cuff": "ankle", "features": ["not in registry"] },
+    { "id": "OPA", "type": "operator", "label": "Operator A" }
+  ],
+  "pairs": [],
+  "groups": [
+    { "id": "G09", "members": ["S101", "S102", "S103", "S104", "S105", "S106"], "rule": "Black crew, size L, no distinguishing features", "baseline": 6 }
+  ],
+  "places": [
+    { "id": "laundry", "label": "Laundry room", "parent": null, "kind": "room", "polygon": [[0.02, 0.06], [0.36, 0.06], [0.36, 0.94], [0.02, 0.94]] },
+    { "id": "hallway", "label": "Hallway (transfer route)", "parent": null, "kind": "room", "polygon": [[0.36, 0.40], [0.56, 0.40], [0.56, 0.62], [0.36, 0.62]] },
+    { "id": "bedroom", "label": "Bedroom", "parent": null, "kind": "room", "polygon": [[0.56, 0.06], [0.98, 0.06], [0.98, 0.94], [0.56, 0.94]] },
+    { "id": "washer-spot", "label": "Washer W01", "parent": "laundry", "kind": "fixture", "polygon": [[0.05, 0.10], [0.17, 0.10], [0.17, 0.30], [0.05, 0.30]] },
+    { "id": "dryer-spot", "label": "Dryer Y01", "parent": "laundry", "kind": "fixture", "polygon": [[0.20, 0.10], [0.32, 0.10], [0.32, 0.30], [0.20, 0.30]] },
+    { "id": "bed", "label": "Bed (exposed surface)", "parent": "bedroom", "kind": "zone", "polygon": [[0.66, 0.12], [0.94, 0.12], [0.94, 0.56], [0.66, 0.56]] },
+    { "id": "folding-surface", "label": "Folding surface", "parent": "bedroom", "kind": "zone", "polygon": [[0.60, 0.72], [0.80, 0.72], [0.80, 0.90], [0.60, 0.90]] },
+    { "id": "chair", "label": "Chair", "parent": "bedroom", "kind": "zone", "polygon": [[0.86, 0.70], [0.95, 0.70], [0.95, 0.86], [0.86, 0.86]] },
+    { "id": "drawer", "label": "Top drawer (protective custody)", "parent": "bedroom", "kind": "zone", "polygon": [[0.60, 0.60], [0.72, 0.60], [0.72, 0.68], [0.60, 0.68]] }
+  ],
+  "navigation": [
+    { "from": "laundry", "to": "hallway", "seconds": 8 },
+    { "from": "hallway", "to": "bedroom", "seconds": 7 }
+  ],
+  "locations": {
+    "B02": "folding-surface",
+    "W01": "washer-spot",
+    "Y01": "dryer-spot",
+    "X01": "folding-surface"
+  },
+  "evidence": [
+    {
+      "id": "E11", "occurred": "2026-12-21T19:02", "recorded": "2026-12-21T19:02", "type": "Manifest",
+      "title": "Packing list for load L18",
+      "establishes": "Six members of G09 expected. No individual identities recorded",
+      "detail": "Planned contents: six black crew socks from group G09. The list names a quantity, not individuals.",
+      "source": "Operator A", "subjects": ["L18", "G09"], "figure": "manifest"
+    },
+    {
+      "id": "E12", "occurred": "2026-12-21T19:05", "recorded": "2026-12-21T19:05", "type": "Operator count",
+      "title": "Operator counts six black crew socks into W01",
+      "establishes": "Six G09 socks entered the washer. Which six is unknowable and immaterial",
+      "detail": "Complete anonymous count at the washer door. No red sock observed.",
+      "source": "Operator A", "subjects": ["W01", "G09"], "figure": "washer-count"
+    },
+    {
+      "id": "E13", "occurred": "2026-12-21T19:48", "recorded": "2026-12-21T19:48", "type": "Transfer record",
+      "title": "Basket B02 carries the load to dryer Y01",
+      "establishes": "A transfer happened. Nobody counted the socks",
+      "detail": "The basket arrived. Its passengers were not interviewed.",
+      "source": "Operator A", "subjects": ["B02", "Y01", "L18"], "figure": "basket-transfer", "incomplete": true
+    },
+    {
+      "id": "E14", "occurred": "2026-12-21T20:31", "recorded": "2026-12-21T20:31", "type": "Operator count",
+      "title": "Complete count on the folding surface",
+      "establishes": "Five G09-compatible socks and one unregistered red ankle sock",
+      "detail": "Complete anonymous count. The red sock matches no expected slot and has been placed in the intake queue.",
+      "source": "Operator A", "subjects": ["G09", "X01"], "figure": "folding-count-blackout"
+    }
+  ],
+  "manifest": [
+    { "slot": "G09#1", "groups": ["G09"] },
+    { "slot": "G09#2", "groups": ["G09"] },
+    { "slot": "G09#3", "groups": ["G09"] },
+    { "slot": "G09#4", "groups": ["G09"] },
+    { "slot": "G09#5", "groups": ["G09"] },
+    { "slot": "G09#6", "groups": ["G09"] }
+  ],
+  "checkpoints": [
+    {
+      "id": "CP1", "stage": "intake", "label": "W01 intake", "at": "2026-12-21T19:05", "scope": "All socks in load L18 at the washer door", "complete": true, "evidenceId": "E12",
+      "observations": [
+        { "id": "o1", "group": "G09" }, { "id": "o2", "group": "G09" }, { "id": "o3", "group": "G09" },
+        { "id": "o4", "group": "G09" }, { "id": "o5", "group": "G09" }, { "id": "o6", "group": "G09" }
+      ]
+    },
+    {
+      "id": "CP2", "stage": "transferring", "label": "Transfer to Y01", "at": "2026-12-21T19:48", "scope": "Load L18 in basket B02", "complete": false, "evidenceId": "E13",
+      "observations": []
+    },
+    {
+      "id": "CP3", "stage": "folding", "label": "Folding surface", "at": "2026-12-21T20:31", "scope": "All socks on the folding surface", "complete": true, "evidenceId": "E14",
+      "observations": [
+        { "id": "o7", "group": "G09" }, { "id": "o8", "group": "G09" }, { "id": "o9", "group": "G09" },
+        { "id": "o10", "group": "G09" }, { "id": "o11", "group": "G09" }, { "id": "o12", "group": "red-ankle", "label": "Unregistered red ankle sock" }
+      ]
+    }
+  ],
+  "search": {
+    "kind": "heuristic",
+    "model": "rules-v1",
+    "assumptionNote": "New household history: ordering is a heuristic. No percentages are shown because none could be defended.",
+    "targets": [
+      {
+        "id": "B02-interior", "label": "Basket B02", "objectId": "B02", "rule": "Container that traveled with the load",
+        "reasons": ["B02 carried the load during the uncounted transfer [E13]"],
+        "methods": [
+          { "id": "empty_and_inspect", "label": "Empty and inspect interior and rim", "coverage": "interior_and_rim", "seconds": 10, "instruction": "Empty the basket and inspect the interior and rim." }
+        ]
+      },
+      {
+        "id": "W01-drum", "label": "Washer W01 drum and door seal", "objectId": "W01", "rule": "Last verified checkpoint (count of six)",
+        "reasons": ["The last complete count of six was at W01 [E12]"],
+        "methods": [
+          { "id": "seal_fold", "label": "Inspect drum and fold back the door seal", "coverage": "drum_and_seal", "seconds": 15, "instruction": "Open W01, inspect the drum and fold back the rubber door seal by hand." }
+        ]
+      },
+      {
+        "id": "Y01-drum", "label": "Visible dryer drum", "objectId": "Y01", "rule": "Appliance that held the load",
+        "reasons": ["The load was in Y01 after the transfer [E13]"],
+        "methods": [
+          { "id": "drum_light", "label": "Inspect visible drum with a light", "coverage": "visible_drum", "seconds": 20, "instruction": "Open Y01 and inspect the visible drum and door seal with a light." }
+        ]
+      },
+      {
+        "id": "route", "label": "Exposed transfer route", "place": "hallway", "rule": "Route to the folding surface",
+        "reasons": ["The load passed from the laundry to the folding surface [E14]"],
+        "methods": [
+          { "id": "walk_route", "label": "Walk the route checking floor edges", "coverage": "floor_edges", "seconds": 60, "instruction": "Walk the route from the laundry to the folding surface, checking floor edges." }
+        ]
+      }
+    ],
+    "elsewhere": { "id": "elsewhere", "label": "Elsewhere", "rule": "Open category", "reasons": ["Keeps the Bureau humble"] }
+  },
+  "applianceHistory": {
+    "Y01": { "priorLosses": 3, "loads": 12, "loadsUsingAppliance": 12, "alternativeAppliances": 0 },
+    "W01": { "priorLosses": 3, "loads": 12, "loadsUsingAppliance": 12, "alternativeAppliances": 0 }
+  },
+  "graph": {
+    "focus": "G09",
+    "layout": {
+      "G09": [0.50, 0.50], "L18": [0.72, 0.50], "W01": [0.30, 0.80], "Y01": [0.88, 0.80], "B02": [0.70, 0.88],
+      "OPA": [0.50, 0.95], "X01": [0.88, 0.20], "folding-surface": [0.20, 0.30]
+    },
+    "edges": [
+      { "id": "g1", "from": "G09", "predicate": "MANIFESTED_IN", "to": "L18", "evidence": ["E11"], "validFrom": "2026-12-21T19:02", "note": "quantity 6" },
+      { "id": "g2", "from": "G09", "predicate": "OBSERVED_IN", "to": "W01", "evidence": ["E12"], "validFrom": "2026-12-21T19:05", "note": "quantity 6, anonymous" },
+      { "id": "g3", "from": "L18", "predicate": "OBSERVED_IN", "to": "B02", "evidence": ["E13"], "validFrom": "2026-12-21T19:48" },
+      { "id": "g4", "from": "B02", "predicate": "CARRIED_BY", "to": "OPA", "evidence": ["E13"], "validFrom": "2026-12-21T19:48" },
+      { "id": "g5", "from": "L18", "predicate": "OBSERVED_IN", "to": "Y01", "evidence": ["E13"], "validFrom": "2026-12-21T19:48" },
+      { "id": "g6", "from": "G09", "predicate": "OBSERVED_IN", "to": "folding-surface", "evidence": ["E14"], "validFrom": "2026-12-21T20:31", "note": "quantity 5, anonymous" },
+      { "id": "g7", "from": "X01", "predicate": "OBSERVED_IN", "to": "folding-surface", "evidence": ["E14"], "validFrom": "2026-12-21T20:31" },
+      { "id": "g8", "from": "L18", "predicate": "OBSERVED_IN", "to": "W01", "evidence": ["E12"], "validFrom": "2026-12-21T19:05" }
+    ]
+  }
+}

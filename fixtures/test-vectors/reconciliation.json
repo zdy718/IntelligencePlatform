@@ -1,0 +1,77 @@
+{
+  "description": "Checkpoint reconciliation vectors shared by apps/web (vitest) and src/Sock.Domain (xUnit).",
+  "cases": [
+    {
+      "name": "Six enter, five fully identified at folding",
+      "manifest": [
+        { "slot": "S011", "subjectId": "S011", "groups": ["P05"] }, { "slot": "S012", "subjectId": "S012", "groups": ["P05"] },
+        { "slot": "S027", "subjectId": "S027", "groups": ["P13"] }, { "slot": "S028", "subjectId": "S028", "groups": ["P13"] },
+        { "slot": "S041", "subjectId": "S041", "groups": ["P21"] }, { "slot": "S042", "subjectId": "S042", "groups": ["P21"] }
+      ],
+      "checkpoint": { "complete": true, "observations": [
+        { "id": "o1", "subjectId": "S011" }, { "id": "o2", "subjectId": "S012" }, { "id": "o3", "subjectId": "S027" },
+        { "id": "o4", "subjectId": "S028" }, { "id": "o5", "subjectId": "S041" } ] },
+      "expected": { "status": "short", "expectedQuantity": 6, "observedQuantity": 5, "matched": 5, "shortage": 1, "surplus": 0, "lowerBound": 5,
+        "definitelyMissing": ["S042"], "possiblyMissing": ["S042"], "subjectKind": "individual", "subject": "S042", "surplusObservations": [] }
+    },
+    {
+      "name": "Partial image shows five",
+      "manifest": [
+        { "slot": "S011", "subjectId": "S011", "groups": [] }, { "slot": "S012", "subjectId": "S012", "groups": [] },
+        { "slot": "S027", "subjectId": "S027", "groups": [] }, { "slot": "S028", "subjectId": "S028", "groups": [] },
+        { "slot": "S041", "subjectId": "S041", "groups": [] }, { "slot": "S042", "subjectId": "S042", "groups": [] }
+      ],
+      "checkpoint": { "complete": false, "observations": [
+        { "id": "o1", "group": "*" }, { "id": "o2", "group": "*" }, { "id": "o3", "group": "*" }, { "id": "o4", "group": "*" }, { "id": "o5", "group": "*" } ] },
+      "expected": { "status": "partial", "expectedQuantity": 6, "observedQuantity": 5, "matched": 5, "shortage": 0, "surplus": 0, "lowerBound": 5,
+        "definitelyMissing": [], "possiblyMissing": [], "subjectKind": "none", "subject": null, "surplusObservations": [] }
+    },
+    {
+      "name": "Six anonymous black socks become five",
+      "manifest": [
+        { "slot": "G09#1", "groups": ["G09"] }, { "slot": "G09#2", "groups": ["G09"] }, { "slot": "G09#3", "groups": ["G09"] },
+        { "slot": "G09#4", "groups": ["G09"] }, { "slot": "G09#5", "groups": ["G09"] }, { "slot": "G09#6", "groups": ["G09"] }
+      ],
+      "checkpoint": { "complete": true, "observations": [
+        { "id": "o1", "group": "G09" }, { "id": "o2", "group": "G09" }, { "id": "o3", "group": "G09" }, { "id": "o4", "group": "G09" }, { "id": "o5", "group": "G09" } ] },
+      "expected": { "status": "short", "expectedQuantity": 6, "observedQuantity": 5, "matched": 5, "shortage": 1, "surplus": 0, "lowerBound": 5,
+        "definitelyMissing": [], "possiblyMissing": ["G09#1", "G09#2", "G09#3", "G09#4", "G09#5", "G09#6"], "subjectKind": "group", "subject": "G09", "surplusObservations": [] }
+    },
+    {
+      "name": "Five black socks and a foreign red sock",
+      "manifest": [
+        { "slot": "G09#1", "groups": ["G09"] }, { "slot": "G09#2", "groups": ["G09"] }, { "slot": "G09#3", "groups": ["G09"] },
+        { "slot": "G09#4", "groups": ["G09"] }, { "slot": "G09#5", "groups": ["G09"] }, { "slot": "G09#6", "groups": ["G09"] }
+      ],
+      "checkpoint": { "complete": true, "observations": [
+        { "id": "o1", "group": "G09" }, { "id": "o2", "group": "G09" }, { "id": "o3", "group": "G09" }, { "id": "o4", "group": "G09" }, { "id": "o5", "group": "G09" },
+        { "id": "o6", "group": "red-ankle" } ] },
+      "expected": { "status": "short", "expectedQuantity": 6, "observedQuantity": 6, "matched": 5, "shortage": 1, "surplus": 1, "lowerBound": 6,
+        "definitelyMissing": [], "possiblyMissing": ["G09#1", "G09#2", "G09#3", "G09#4", "G09#5", "G09#6"], "subjectKind": "group", "subject": "G09", "surplusObservations": ["o6"] }
+    },
+    {
+      "name": "Overlapping groups pin down the individual",
+      "manifest": [
+        { "slot": "S1", "subjectId": "S1", "groups": ["BLACK"] },
+        { "slot": "S2", "subjectId": "S2", "groups": ["BLACK", "STRIPED"] }
+      ],
+      "checkpoint": { "complete": true, "observations": [ { "id": "o1", "group": "STRIPED" } ] },
+      "expected": { "status": "short", "expectedQuantity": 2, "observedQuantity": 1, "matched": 1, "shortage": 1, "surplus": 0, "lowerBound": 1,
+        "definitelyMissing": ["S1"], "possiblyMissing": ["S1"], "subjectKind": "individual", "subject": "S1", "surplusObservations": [] }
+    },
+    {
+      "name": "Identified observations never satisfy two slots",
+      "manifest": [ { "slot": "S1", "subjectId": "S1", "groups": ["BLACK"] }, { "slot": "S2", "subjectId": "S2", "groups": ["BLACK"] } ],
+      "checkpoint": { "complete": true, "observations": [ { "id": "o1", "subjectId": "S1" }, { "id": "o2", "subjectId": "S1" } ] },
+      "expected": { "status": "short", "expectedQuantity": 2, "observedQuantity": 2, "matched": 1, "shortage": 1, "surplus": 1, "lowerBound": 2,
+        "definitelyMissing": ["S2"], "possiblyMissing": ["S2"], "subjectKind": "individual", "subject": "S2", "surplusObservations": ["o2"] }
+    },
+    {
+      "name": "Balanced load",
+      "manifest": [ { "slot": "S1", "subjectId": "S1", "groups": ["BLACK"] }, { "slot": "S2", "subjectId": "S2", "groups": ["BLACK"] } ],
+      "checkpoint": { "complete": true, "observations": [ { "id": "o1", "subjectId": "S2" }, { "id": "o2", "group": "BLACK" } ] },
+      "expected": { "status": "balanced", "expectedQuantity": 2, "observedQuantity": 2, "matched": 2, "shortage": 0, "surplus": 0, "lowerBound": 2,
+        "definitelyMissing": [], "possiblyMissing": [], "subjectKind": "none", "subject": null, "surplusObservations": [] }
+    }
+  ]
+}

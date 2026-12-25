@@ -1,0 +1,1056 @@
+{
+  "caseId": "C0042",
+  "operation": "Operation Permanent Press",
+  "household": "Fictional household 7 (public case file)",
+  "date": "2026-12-20",
+  "utcOffset": "-06:00",
+  "loadId": "L17",
+  "subject": {
+    "kind": "individual",
+    "id": "S042",
+    "label": "S042, black crew, yellow heel repair",
+    "identityPanel": "S042 \u00b7 black crew \u00b7 yellow heel repair \u00b7 partner S041 in protective custody (top drawer)"
+  },
+  "openedAt": "2026-12-20T22:31",
+  "investigationStartsAt": "2026-12-20T22:35",
+  "startPosition": "bedroom",
+  "objects": [
+    {
+      "id": "S011",
+      "type": "sock",
+      "label": "Grey ankle sock",
+      "pattern": "plain",
+      "color": "#8d949a",
+      "size": "M",
+      "cuff": "ankle",
+      "features": []
+    },
+    {
+      "id": "S012",
+      "type": "sock",
+      "label": "Grey ankle sock",
+      "pattern": "plain",
+      "color": "#8d949a",
+      "size": "M",
+      "cuff": "ankle",
+      "features": []
+    },
+    {
+      "id": "S027",
+      "type": "sock",
+      "label": "Navy striped crew",
+      "pattern": "stripes",
+      "color": "#2c3e66",
+      "size": "M",
+      "cuff": "crew",
+      "features": [
+        "white stripes, 9 mm spacing"
+      ]
+    },
+    {
+      "id": "S028",
+      "type": "sock",
+      "label": "Navy striped crew",
+      "pattern": "stripes",
+      "color": "#2c3e66",
+      "size": "M",
+      "cuff": "crew",
+      "features": [
+        "white stripes, 9 mm spacing"
+      ]
+    },
+    {
+      "id": "S041",
+      "type": "sock",
+      "label": "Black crew",
+      "pattern": "plain",
+      "color": "#1d1f22",
+      "size": "L",
+      "cuff": "crew",
+      "features": []
+    },
+    {
+      "id": "S042",
+      "type": "sock",
+      "label": "Black crew, yellow heel repair",
+      "pattern": "plain",
+      "color": "#1d1f22",
+      "size": "L",
+      "cuff": "crew",
+      "features": [
+        "yellow darning at heel, 14 stitches"
+      ],
+      "repair": true
+    },
+    {
+      "id": "D03",
+      "type": "garment",
+      "label": "Duvet cover D03",
+      "category": "duvet cover",
+      "concealment": [
+        "two inner corners",
+        "button placket"
+      ]
+    },
+    {
+      "id": "B02",
+      "type": "container",
+      "label": "Blue basket B02",
+      "portable": true
+    },
+    {
+      "id": "W01",
+      "type": "appliance",
+      "label": "Washer W01",
+      "room": "laundry"
+    },
+    {
+      "id": "Y01",
+      "type": "appliance",
+      "label": "Dryer Y01",
+      "room": "laundry"
+    },
+    {
+      "id": "L17",
+      "type": "load",
+      "label": "Load L17, mixed bedding"
+    },
+    {
+      "id": "P21",
+      "type": "pair",
+      "label": "Pair P21"
+    },
+    {
+      "id": "P05",
+      "type": "pair",
+      "label": "Pair P05"
+    },
+    {
+      "id": "P13",
+      "type": "pair",
+      "label": "Pair P13"
+    },
+    {
+      "id": "OPA",
+      "type": "operator",
+      "label": "Operator A"
+    }
+  ],
+  "pairs": [
+    {
+      "id": "P05",
+      "members": [
+        "S011",
+        "S012"
+      ],
+      "validFrom": "2024-08-14",
+      "reason": "Purchased together"
+    },
+    {
+      "id": "P13",
+      "members": [
+        "S027",
+        "S028"
+      ],
+      "validFrom": "2025-01-09",
+      "reason": "Purchased together"
+    },
+    {
+      "id": "P21",
+      "members": [
+        "S041",
+        "S042"
+      ],
+      "validFrom": "2025-03-02",
+      "reason": "Purchased together",
+      "history": "S042 repaired 2026-11-02; pairing unaffected"
+    }
+  ],
+  "groups": [],
+  "places": [
+    {
+      "id": "laundry",
+      "label": "Laundry room",
+      "parent": null,
+      "kind": "room",
+      "polygon": [
+        [
+          0.02,
+          0.06
+        ],
+        [
+          0.36,
+          0.06
+        ],
+        [
+          0.36,
+          0.94
+        ],
+        [
+          0.02,
+          0.94
+        ]
+      ]
+    },
+    {
+      "id": "hallway",
+      "label": "Hallway (transfer route)",
+      "parent": null,
+      "kind": "room",
+      "polygon": [
+        [
+          0.36,
+          0.4
+        ],
+        [
+          0.56,
+          0.4
+        ],
+        [
+          0.56,
+          0.62
+        ],
+        [
+          0.36,
+          0.62
+        ]
+      ]
+    },
+    {
+      "id": "bedroom",
+      "label": "Bedroom",
+      "parent": null,
+      "kind": "room",
+      "polygon": [
+        [
+          0.56,
+          0.06
+        ],
+        [
+          0.98,
+          0.06
+        ],
+        [
+          0.98,
+          0.94
+        ],
+        [
+          0.56,
+          0.94
+        ]
+      ]
+    },
+    {
+      "id": "washer-spot",
+      "label": "Washer W01",
+      "parent": "laundry",
+      "kind": "fixture",
+      "polygon": [
+        [
+          0.05,
+          0.1
+        ],
+        [
+          0.17,
+          0.1
+        ],
+        [
+          0.17,
+          0.3
+        ],
+        [
+          0.05,
+          0.3
+        ]
+      ]
+    },
+    {
+      "id": "dryer-spot",
+      "label": "Dryer Y01",
+      "parent": "laundry",
+      "kind": "fixture",
+      "polygon": [
+        [
+          0.2,
+          0.1
+        ],
+        [
+          0.32,
+          0.1
+        ],
+        [
+          0.32,
+          0.3
+        ],
+        [
+          0.2,
+          0.3
+        ]
+      ]
+    },
+    {
+      "id": "bed",
+      "label": "Bed (exposed surface)",
+      "parent": "bedroom",
+      "kind": "zone",
+      "polygon": [
+        [
+          0.66,
+          0.12
+        ],
+        [
+          0.94,
+          0.12
+        ],
+        [
+          0.94,
+          0.56
+        ],
+        [
+          0.66,
+          0.56
+        ]
+      ]
+    },
+    {
+      "id": "folding-surface",
+      "label": "Folding surface",
+      "parent": "bedroom",
+      "kind": "zone",
+      "polygon": [
+        [
+          0.6,
+          0.72
+        ],
+        [
+          0.8,
+          0.72
+        ],
+        [
+          0.8,
+          0.9
+        ],
+        [
+          0.6,
+          0.9
+        ]
+      ]
+    },
+    {
+      "id": "chair",
+      "label": "Chair",
+      "parent": "bedroom",
+      "kind": "zone",
+      "polygon": [
+        [
+          0.86,
+          0.7
+        ],
+        [
+          0.95,
+          0.7
+        ],
+        [
+          0.95,
+          0.86
+        ],
+        [
+          0.86,
+          0.86
+        ]
+      ]
+    },
+    {
+      "id": "drawer",
+      "label": "Top drawer (protective custody)",
+      "parent": "bedroom",
+      "kind": "zone",
+      "polygon": [
+        [
+          0.6,
+          0.6
+        ],
+        [
+          0.72,
+          0.6
+        ],
+        [
+          0.72,
+          0.68
+        ],
+        [
+          0.6,
+          0.68
+        ]
+      ]
+    }
+  ],
+  "navigation": [
+    {
+      "from": "laundry",
+      "to": "hallway",
+      "seconds": 8
+    },
+    {
+      "from": "hallway",
+      "to": "bedroom",
+      "seconds": 7
+    }
+  ],
+  "locations": {
+    "D03": "bed",
+    "B02": "folding-surface",
+    "S041": "drawer",
+    "W01": "washer-spot",
+    "Y01": "dryer-spot"
+  },
+  "evidence": [
+    {
+      "id": "R42",
+      "occurred": "2026-11-02T10:12",
+      "recorded": "2026-11-02T10:14",
+      "type": "Registry photograph",
+      "title": "Intake photograph of S042 heel repair",
+      "establishes": "S042 carries 14 yellow stitches across the heel",
+      "detail": "Registered after repair. Sole view, heel close-up and cuff captured on a plain surface.",
+      "source": "Operator A, phone capture station",
+      "subjects": [
+        "S042"
+      ],
+      "figure": "heel-intake"
+    },
+    {
+      "id": "E01",
+      "occurred": "2026-12-20T21:10",
+      "recorded": "2026-12-20T21:10",
+      "type": "Manifest",
+      "title": "Packing list for load L17",
+      "establishes": "Six socks, including repaired S042 and partner S041, plus duvet cover D03",
+      "detail": "Planned contents: S011, S012, S027, S028, S041, S042, D03. Expectation only: a manifest is not a sighting.",
+      "source": "Operator A, handwritten list",
+      "subjects": [
+        "L17",
+        "S011",
+        "S012",
+        "S027",
+        "S028",
+        "S041",
+        "S042",
+        "D03"
+      ],
+      "figure": "manifest"
+    },
+    {
+      "id": "E02",
+      "occurred": "2026-12-20T21:14",
+      "recorded": "2026-12-20T21:14",
+      "type": "Operator count",
+      "title": "Operator confirms the six identities at washer W01",
+      "establishes": "S042 entered the washer",
+      "detail": "Complete individual count at the washer door. Each sock identified by pattern; S042 by its yellow heel repair.",
+      "source": "Operator A",
+      "subjects": [
+        "W01",
+        "S011",
+        "S012",
+        "S027",
+        "S028",
+        "S041",
+        "S042"
+      ],
+      "figure": "washer-count"
+    },
+    {
+      "id": "E03",
+      "occurred": "2026-12-20T21:58",
+      "recorded": "2026-12-20T21:58",
+      "type": "Transfer record",
+      "title": "Basket B02 carries the load to dryer Y01",
+      "establishes": "A transfer happened. Nobody counted the socks",
+      "detail": "The basket arrived. Its passengers were not interviewed.",
+      "source": "Operator A",
+      "subjects": [
+        "B02",
+        "Y01",
+        "L17",
+        "OPA"
+      ],
+      "figure": "basket-transfer",
+      "incomplete": true
+    },
+    {
+      "id": "E04",
+      "occurred": "2026-12-20T22:28",
+      "recorded": "2026-12-20T22:29",
+      "type": "Photograph",
+      "title": "Unloading photograph shows D03 rolled into a ball",
+      "establishes": "D03 traveled with the load. Its interior is obscured",
+      "detail": "Partial view of the drum opening. Four socks visible; the photograph cannot show what is inside the rolled cover.",
+      "source": "Operator A, phone",
+      "subjects": [
+        "D03",
+        "Y01"
+      ],
+      "figure": "unloading-photo"
+    },
+    {
+      "id": "E05",
+      "occurred": "2026-12-20T22:31",
+      "recorded": "2026-12-20T22:31",
+      "type": "Operator count",
+      "title": "Complete count on the folding surface",
+      "establishes": "Five identified socks, including S041. S042 is absent from the surface",
+      "detail": "Complete individual count: S011, S012, S027, S028, S041. S042 absent. S041 transferred to the top drawer.",
+      "source": "Operator A",
+      "subjects": [
+        "S011",
+        "S012",
+        "S027",
+        "S028",
+        "S041"
+      ],
+      "figure": "folding-count"
+    },
+    {
+      "id": "E06",
+      "occurred": "2026-12-20T22:33",
+      "recorded": "2026-12-20T22:33",
+      "type": "Placement record",
+      "title": "D03 placed on the bed, unopened",
+      "establishes": "The cover can be inspected in the bedroom",
+      "detail": "Cover moved from the folding surface to the bed without being unrolled.",
+      "source": "Operator A",
+      "subjects": [
+        "D03"
+      ],
+      "figure": "bed-placement"
+    }
+  ],
+  "manifest": [
+    {
+      "slot": "S011",
+      "subjectId": "S011",
+      "groups": [
+        "P05"
+      ]
+    },
+    {
+      "slot": "S012",
+      "subjectId": "S012",
+      "groups": [
+        "P05"
+      ]
+    },
+    {
+      "slot": "S027",
+      "subjectId": "S027",
+      "groups": [
+        "P13"
+      ]
+    },
+    {
+      "slot": "S028",
+      "subjectId": "S028",
+      "groups": [
+        "P13"
+      ]
+    },
+    {
+      "slot": "S041",
+      "subjectId": "S041",
+      "groups": [
+        "P21"
+      ]
+    },
+    {
+      "slot": "S042",
+      "subjectId": "S042",
+      "groups": [
+        "P21"
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "CP1",
+      "stage": "intake",
+      "label": "W01 intake",
+      "at": "2026-12-20T21:14",
+      "scope": "All socks in load L17 at the washer door",
+      "complete": true,
+      "evidenceId": "E02",
+      "observations": [
+        {
+          "id": "o1",
+          "subjectId": "S011"
+        },
+        {
+          "id": "o2",
+          "subjectId": "S012"
+        },
+        {
+          "id": "o3",
+          "subjectId": "S027"
+        },
+        {
+          "id": "o4",
+          "subjectId": "S028"
+        },
+        {
+          "id": "o5",
+          "subjectId": "S041"
+        },
+        {
+          "id": "o6",
+          "subjectId": "S042"
+        }
+      ]
+    },
+    {
+      "id": "CP2",
+      "stage": "transferring",
+      "label": "Transfer to Y01",
+      "at": "2026-12-20T21:58",
+      "scope": "Load L17 in basket B02",
+      "complete": false,
+      "evidenceId": "E03",
+      "observations": []
+    },
+    {
+      "id": "CP3",
+      "stage": "drying",
+      "label": "Y01 unloading",
+      "at": "2026-12-20T22:28",
+      "scope": "Partial photograph of drum opening",
+      "complete": false,
+      "evidenceId": "E04",
+      "observations": [
+        {
+          "id": "o7",
+          "group": "*"
+        },
+        {
+          "id": "o8",
+          "group": "*"
+        },
+        {
+          "id": "o9",
+          "group": "*"
+        },
+        {
+          "id": "o10",
+          "group": "*"
+        }
+      ]
+    },
+    {
+      "id": "CP4",
+      "stage": "folding",
+      "label": "Folding surface",
+      "at": "2026-12-20T22:31",
+      "scope": "All socks on the folding surface",
+      "complete": true,
+      "evidenceId": "E05",
+      "observations": [
+        {
+          "id": "o11",
+          "subjectId": "S011"
+        },
+        {
+          "id": "o12",
+          "subjectId": "S012"
+        },
+        {
+          "id": "o13",
+          "subjectId": "S027"
+        },
+        {
+          "id": "o14",
+          "subjectId": "S028"
+        },
+        {
+          "id": "o15",
+          "subjectId": "S041"
+        }
+      ]
+    }
+  ],
+  "search": {
+    "kind": "probabilistic",
+    "model": "demo-v1",
+    "assumptionNote": "Invented scenario assumptions. They make the arithmetic reproducible and carry no claim about actual sock behavior.",
+    "targets": [
+      {
+        "id": "D03-interior",
+        "label": "Inside D03",
+        "objectId": "D03",
+        "prior": 0.4,
+        "reasons": [
+          "D03 traveled with the load [E01, E04]",
+          "Its interior was never inspected [E04, E06]"
+        ],
+        "methods": [
+          {
+            "id": "corners",
+            "label": "Unfold and check both inner corners",
+            "coverage": "both_inner_corners",
+            "detection": 0.9,
+            "seconds": 30,
+            "instruction": "Unfold the cover and check both inside corners."
+          },
+          {
+            "id": "shake",
+            "label": "Shake the cover",
+            "coverage": "exterior_shake",
+            "detection": 0.5,
+            "seconds": 15,
+            "instruction": "Hold the cover by two corners and shake it over the bed.",
+            "extra": true
+          }
+        ]
+      },
+      {
+        "id": "B02-interior",
+        "label": "Basket B02",
+        "objectId": "B02",
+        "prior": 0.25,
+        "reasons": [
+          "B02 carried the load during the uncounted transfer [E03]"
+        ],
+        "methods": [
+          {
+            "id": "empty_and_inspect",
+            "label": "Empty and inspect interior and rim",
+            "coverage": "interior_and_rim",
+            "detection": 0.8,
+            "seconds": 10,
+            "instruction": "Empty the basket and inspect the interior and rim."
+          },
+          {
+            "id": "invert",
+            "label": "Remove liner and turn upside down",
+            "coverage": "liner_removed_inverted",
+            "detection": 0.75,
+            "seconds": 20,
+            "instruction": "Remove the liner and turn the basket upside down.",
+            "extra": true
+          }
+        ]
+      },
+      {
+        "id": "Y01-drum",
+        "label": "Visible dryer drum",
+        "objectId": "Y01",
+        "prior": 0.2,
+        "reasons": [
+          "The load was in Y01 between 21:58 and 22:28 [E03, E04]"
+        ],
+        "methods": [
+          {
+            "id": "drum_light",
+            "label": "Inspect visible drum with a light",
+            "coverage": "visible_drum",
+            "detection": 0.95,
+            "seconds": 20,
+            "instruction": "Open Y01 and inspect the visible drum and door seal with a light."
+          }
+        ]
+      },
+      {
+        "id": "route",
+        "label": "Exposed transfer route",
+        "place": "hallway",
+        "prior": 0.1,
+        "reasons": [
+          "The load passed from the dryer to the folding surface [E04, E05]"
+        ],
+        "methods": [
+          {
+            "id": "walk_route",
+            "label": "Walk the route checking floor edges",
+            "coverage": "floor_edges",
+            "detection": 0.6,
+            "seconds": 60,
+            "instruction": "Walk the route from Y01 to the folding surface, checking floor edges and under the door."
+          }
+        ]
+      }
+    ],
+    "elsewhere": {
+      "id": "elsewhere",
+      "label": "Elsewhere",
+      "prior": 0.05,
+      "reasons": [
+        "Keeps the model able to be surprised"
+      ]
+    }
+  },
+  "applianceHistory": {
+    "Y01": {
+      "priorLosses": 3,
+      "loads": 12,
+      "loadsUsingAppliance": 12,
+      "alternativeAppliances": 0
+    },
+    "W01": {
+      "priorLosses": 3,
+      "loads": 12,
+      "loadsUsingAppliance": 12,
+      "alternativeAppliances": 0
+    }
+  },
+  "graph": {
+    "focus": "S042",
+    "layout": {
+      "S042": [
+        0.5,
+        0.5
+      ],
+      "P21": [
+        0.3,
+        0.18
+      ],
+      "S041": [
+        0.12,
+        0.1
+      ],
+      "L17": [
+        0.7,
+        0.5
+      ],
+      "W01": [
+        0.3,
+        0.8
+      ],
+      "Y01": [
+        0.88,
+        0.8
+      ],
+      "D03": [
+        0.88,
+        0.22
+      ],
+      "B02": [
+        0.7,
+        0.88
+      ],
+      "OPA": [
+        0.5,
+        0.95
+      ],
+      "bed": [
+        0.97,
+        0.06
+      ],
+      "S011": [
+        0.62,
+        0.1
+      ],
+      "S012": [
+        0.7,
+        0.04
+      ],
+      "S027": [
+        0.78,
+        0.1
+      ],
+      "S028": [
+        0.84,
+        0.04
+      ],
+      "folding-surface": [
+        0.14,
+        0.5
+      ],
+      "drawer": [
+        0.04,
+        0.3
+      ]
+    },
+    "edges": [
+      {
+        "id": "g1",
+        "from": "S042",
+        "predicate": "MEMBER_OF",
+        "to": "P21",
+        "evidence": [
+          "R42"
+        ],
+        "validFrom": "2025-03-02T00:00"
+      },
+      {
+        "id": "g2",
+        "from": "S041",
+        "predicate": "MEMBER_OF",
+        "to": "P21",
+        "evidence": [
+          "R42"
+        ],
+        "validFrom": "2025-03-02T00:00"
+      },
+      {
+        "id": "g3",
+        "from": "S042",
+        "predicate": "MANIFESTED_IN",
+        "to": "L17",
+        "evidence": [
+          "E01"
+        ],
+        "validFrom": "2026-12-20T21:10"
+      },
+      {
+        "id": "g4",
+        "from": "S042",
+        "predicate": "OBSERVED_IN",
+        "to": "W01",
+        "evidence": [
+          "E02"
+        ],
+        "validFrom": "2026-12-20T21:14"
+      },
+      {
+        "id": "g5",
+        "from": "D03",
+        "predicate": "MANIFESTED_IN",
+        "to": "L17",
+        "evidence": [
+          "E01"
+        ],
+        "validFrom": "2026-12-20T21:10"
+      },
+      {
+        "id": "g6",
+        "from": "L17",
+        "predicate": "OBSERVED_IN",
+        "to": "B02",
+        "evidence": [
+          "E03"
+        ],
+        "validFrom": "2026-12-20T21:58"
+      },
+      {
+        "id": "g7",
+        "from": "B02",
+        "predicate": "CARRIED_BY",
+        "to": "OPA",
+        "evidence": [
+          "E03"
+        ],
+        "validFrom": "2026-12-20T21:58"
+      },
+      {
+        "id": "g8",
+        "from": "L17",
+        "predicate": "OBSERVED_IN",
+        "to": "Y01",
+        "evidence": [
+          "E03"
+        ],
+        "validFrom": "2026-12-20T21:58"
+      },
+      {
+        "id": "g9",
+        "from": "D03",
+        "predicate": "OBSERVED_IN",
+        "to": "Y01",
+        "evidence": [
+          "E04"
+        ],
+        "validFrom": "2026-12-20T22:28"
+      },
+      {
+        "id": "g10",
+        "from": "S042",
+        "predicate": "CO_TRAVELED_WITH",
+        "to": "D03",
+        "evidence": [
+          "E01",
+          "E02"
+        ],
+        "validFrom": "2026-12-20T21:14",
+        "derived": true,
+        "via": "L17"
+      },
+      {
+        "id": "g11",
+        "from": "D03",
+        "predicate": "LOCATED_IN",
+        "to": "bed",
+        "evidence": [
+          "E06"
+        ],
+        "validFrom": "2026-12-20T22:33"
+      },
+      {
+        "id": "g12",
+        "from": "S041",
+        "predicate": "OBSERVED_IN",
+        "to": "folding-surface",
+        "evidence": [
+          "E05"
+        ],
+        "validFrom": "2026-12-20T22:31"
+      },
+      {
+        "id": "g13",
+        "from": "S041",
+        "predicate": "LOCATED_IN",
+        "to": "drawer",
+        "evidence": [
+          "E05"
+        ],
+        "validFrom": "2026-12-20T22:31"
+      },
+      {
+        "id": "g14",
+        "from": "S011",
+        "predicate": "MANIFESTED_IN",
+        "to": "L17",
+        "evidence": [
+          "E01"
+        ],
+        "validFrom": "2026-12-20T21:10"
+      },
+      {
+        "id": "g15",
+        "from": "S012",
+        "predicate": "MANIFESTED_IN",
+        "to": "L17",
+        "evidence": [
+          "E01"
+        ],
+        "validFrom": "2026-12-20T21:10"
+      },
+      {
+        "id": "g16",
+        "from": "S027",
+        "predicate": "MANIFESTED_IN",
+        "to": "L17",
+        "evidence": [
+          "E01"
+        ],
+        "validFrom": "2026-12-20T21:10"
+      },
+      {
+        "id": "g17",
+        "from": "S028",
+        "predicate": "MANIFESTED_IN",
+        "to": "L17",
+        "evidence": [
+          "E01"
+        ],
+        "validFrom": "2026-12-20T21:10"
+      },
+      {
+        "id": "g18",
+        "from": "L17",
+        "predicate": "OBSERVED_IN",
+        "to": "W01",
+        "evidence": [
+          "E02"
+        ],
+        "validFrom": "2026-12-20T21:14"
+      }
+    ]
+  }
+}
