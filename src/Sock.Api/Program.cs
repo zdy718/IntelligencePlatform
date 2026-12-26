@@ -27,8 +27,8 @@ builder.Services.AddScoped<Commands>();
 builder.Services.AddSingleton<OutboxProcessor>();
 if (config.GetValue("Outbox:RunWorker", true)) builder.Services.AddHostedService<OutboxWorker>();
 
-builder.Services.AddAuthentication(TokenAuthHandler.Scheme)
-    .AddScheme<AuthenticationSchemeOptions, TokenAuthHandler>(TokenAuthHandler.Scheme, null);
+builder.Services.AddAuthentication(TokenAuthHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, TokenAuthHandler>(TokenAuthHandler.SchemeName, null);
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.Viewer, p => p.RequireAuthenticatedUser())
     .AddPolicy(Policies.Investigator, p => p.RequireRole(Roles.Owner, Roles.Investigator))

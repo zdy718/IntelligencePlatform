@@ -1,0 +1,125 @@
+# Household API examples (milestone 4). Works with the VS Code REST Client or JetBrains HTTP client.
+# Start PostgreSQL with `docker compose up -d`, then `dotnet run --project src/Sock.Api`.
+# Mutations need an Idempotency-Key; changes to an existing load or case need If-Match with the version you read.
+
+@api = http://localhost:5234/api/v1
+# Paste the token returned by the first request (it is shown once):
+@token = sip_paste-your-token-here
+
+### Open a household (no auth). Returns the owner token once.
+POST {{api}}/households
+Content-Type: application/json
+
+{ "name": "My household", "timeZone": "America/Chicago", "ownerPseudonym": "Operator A" }
+
+### Register a sock, by hand
+POST {{api}}/objects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: register-s042
+
+{ "type": "sock", "displayCode": "S042", "attributes": { "name": "black crew", "features": "yellow heel repair" } }
+
+### Register a pair (at most one active designated pair per sock)
+POST {{api}}/objects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: register-p21
+
+{ "type": "pair", "displayCode": "P21", "members": ["S041", "S042"], "pairingReason": "purchased together" }
+
+### Register a group of interchangeable socks
+POST {{api}}/objects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: register-g09
+
+{ "type": "group", "displayCode": "G09", "attributes": { "name": "Black crew socks", "baselineQuantity": 6 } }
+
+### Open a load and record the expected manifest
+POST {{api}}/loads
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: load-l17
+
+{ "displayCode": "L17", "socks": ["S011","S012","S027","S028","S041","S042"], "travelers": ["D03","B02"] }
+
+### Record a complete checkpoint (reconciles and opens a case if short)
+POST {{api}}/loads/L17/checkpoints
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: l17-folding-01
+If-Match: "3"
+
+{
+  "stage": "folding",
+  "scope": "everything on the folding surface",
+  "complete": true,
+  "locationId": "FOLDING",
+  "observations": [
+    { "subjectId": "S011" }, { "subjectId": "S012" }, { "subjectId": "S027" },
+    { "subjectId": "S028" }, { "subjectId": "S041" },
+    { "kind": "unknown", "description": "red ankle sock" }
+  ]
+}
+
+### A partial count proves a lower bound only
+POST {{api}}/loads/L17/checkpoints
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: l17-drying-glance
+If-Match: "2"
+
+{ "stage": "drying", "scope": "glance into the dryer", "complete": false, "observations": [ { "kind": "unspecified", "quantity": 4 } ] }
+
+### Case picture: discrepancy, where the evidence stops, available actions
+GET {{api}}/cases/C0001
+Authorization: Bearer {{token}}
+
+### Heuristic recommendations (rules-v1, no percentages)
+GET {{api}}/cases/C0001/recommendations
+Authorization: Bearer {{token}}
+
+### Record a search outcome (§10 example)
+POST {{api}}/cases/C0001/inspections
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: inspection-0001-basket-01
+If-Match: "1"
+
+{ "targetId": "B02", "method": "empty_and_inspect", "coverage": "interior_and_rim", "outcome": "not_found" }
+
+### Found something
+POST {{api}}/cases/C0001/inspections
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: inspection-0001-duvet-01
+If-Match: "2"
+
+{ "targetId": "D03", "method": "unfold", "coverage": "both_inner_corners", "outcome": "candidate_found", "description": "black crew, yellow heel repair" }
+
+### Accept, reject or defer the match
+POST {{api}}/cases/C0001/identifications
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: identify-0001-01
+If-Match: "3"
+
+{ "decision": "confirm", "note": "heel repair matches" }
+
+### Reopen with a reason and an evidence reference (record the evidence first with POST /evidence)
+POST {{api}}/cases/C0001/dispositions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: reopen-0001-01
+If-Match: "4"
+
+{ "action": "reopen", "reason": "recovered sock has no heel repair", "evidenceId": "E5" }
+
+### Dated briefing
+GET {{api}}/cases/C0001/reports/1
+Authorization: Bearer {{token}}
+
+### Intake queue: surplus socks awaiting a home
+GET {{api}}/intake
+Authorization: Bearer {{token}}

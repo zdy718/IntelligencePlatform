@@ -15,11 +15,24 @@ npm test             # core reducer, reconciliation, search model, property test
 npm run build        # static export in apps/web/out — no network needed after load
 ```
 
+### Household mode (milestone 4: .NET API + PostgreSQL)
+
 ```bash
-dotnet test          # C# domain library against the same shared test vectors
+docker compose up -d                              # PostgreSQL 17 on localhost:5432 (dev credentials sock/sock)
+dotnet run --project src/Sock.Api                 # http://localhost:5234, migrates on start in Development
+cd apps/web && npm run dev                        # then open http://localhost:3000/household/
 ```
 
-## What is built (milestones 1–3 of §14, plus the C# domain core)
+Open a household, register socks and places by hand, open a load, record a count at each stage, and the
+Bureau reconciles them, opens cases, suggests where to look and issues a cited closing memorandum.
+API examples: [`docs/api-examples.http`](docs/api-examples.http) · OpenAPI: `http://localhost:5234/openapi/v1.json`
+· design notes: [`docs/milestone-4.md`](docs/milestone-4.md).
+
+```bash
+dotnet test          # domain vectors + API integration tests (Testcontainers: Docker must be running)
+```
+
+## What is built (milestones 1–4 of §14)
 
 | Area | Where |
 |---|---|
@@ -34,16 +47,20 @@ dotnet test          # C# domain library against the same shared test vectors
 | Counterfactual lab: injected count, alternative search order, seeded mesh-bag trial with sensitivity | `apps/web/src/core/lab.ts` |
 | Workstation: watch desk, case, registry, load ledger, relationship graph, floor plan and search, evidence desk, briefing room, review board, laboratory, timeline, inspector | `apps/web/src/components/` |
 | After Hours entrance: the envelope labeled **ONE ITEM ENCLOSED** | `apps/web/src/components/Envelope.tsx` |
-| C# domain: reconciliation, search model, lifecycle, containment, run against the shared vectors | `src/Sock.Domain/`, `tests/Sock.Domain.Tests/` |
+| C# domain: reconciliation, search model, lifecycle, containment, rules-v1 recommender, run against the shared vectors | `src/Sock.Domain/`, `tests/Sock.Domain.Tests/` |
+| Household API: membership and roles, manual registration, loads, checkpoint reconciliation, cases, inspections, identifications, dispositions, reports, intake queue | `src/Sock.Api/` |
+| PostgreSQL: event streams, temporal edges, household-scoped composite keys, exclusion constraints, idempotent requests, transactional outbox and worker | `src/Sock.Infrastructure/` |
+| API integration tests, including the §14 exit test and §13 privacy/concurrency cases | `tests/Sock.Api.Tests/` |
+| Household desk in the browser, with unsent drafts kept when the API is unreachable | `apps/web/src/household/`, route `/household/` |
 
 Selected case, view, object, replay time and retrospective mode live in the URL. Reset clears the session.
-Static, fictional, no account, camera or laundry required.
+The public case file stays static and fictional: no account, camera or laundry required. Household mode is separate and private.
 
-## Not built yet (milestones 4–7)
+## Not built yet (milestones 5–7)
 
-ASP.NET Core API, PostgreSQL persistence and event store, household membership and auth, photo
-capture and the vision pipeline, the research-edition policy simulator, and the annual institutional
-reports. The domain library is the starting point for milestone 4.
+Server-side temporal graph and knowledge-time queries, corrections, branches and replay for household
+cases (milestone 5); photo capture, media storage and the vision pipeline, and the research-edition policy
+simulator (milestone 6); the annual institutional reports (milestone 7).
 
 ## Demo assumptions
 

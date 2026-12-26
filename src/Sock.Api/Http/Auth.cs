@@ -40,7 +40,7 @@ public sealed class TokenAuthHandler(
     IDbContextFactory<SockDb> factory)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    public const string Scheme = "Bearer";
+    public const string SchemeName = "Bearer";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -61,7 +61,7 @@ public sealed class TokenAuthHandler(
             new Claim(Claims.Member, member.Id.ToString()),
             new Claim(ClaimTypes.Role, member.Role),
             new Claim(ClaimTypes.Name, member.Pseudonym),
-        ], Scheme);
-        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme));
+        ], SchemeName);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 }

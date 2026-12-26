@@ -765,6 +765,27 @@ namespace Sock.Infrastructure.Migrations
                 name: "ix_requests_household_id_actor_id",
                 table: "requests",
                 columns: new[] { "household_id", "actor_id" });
+
+            // At most one active designated pair per sock: no two MEMBER_OF→pair edges for the same
+            // sock may overlap in time. Historical (closed) memberships remain queryable.
+            migrationBuilder.Sql("""
+                ALTER TABLE edges ADD CONSTRAINT ex_edges_one_active_pair
+                EXCLUDE USING gist (
+                    household_id WITH =,
+                    from_id WITH =,
+                    tstzrange(valid_from, valid_to, '[)') WITH &&)
+                WHERE (predicate = 'MEMBER_OF' AND to_type = 'pair');
+                """);
+
+            // One immediate LOCATED_IN parent at a time.
+            migrationBuilder.Sql("""
+                ALTER TABLE edges ADD CONSTRAINT ex_edges_one_location
+                EXCLUDE USING gist (
+                    household_id WITH =,
+                    from_id WITH =,
+                    tstzrange(valid_from, valid_to, '[)') WITH &&)
+                WHERE (predicate = 'LOCATED_IN');
+                """);
         }
 
         /// <inheritdoc />
