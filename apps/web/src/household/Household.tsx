@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Api, ApiFailure, API_BASE, Draft, newDraftId, ObjectView, Unreachable } from "./api";
-import { DeskContext, Desk, Say } from "./desk";
+import { DeskContext, Desk, Say, readParam, writeParams } from "./desk";
 import Inventory from "./Inventory";
 import Loads from "./Loads";
 import Cases from "./Cases";
 import Members from "./Members";
+import FloorPlan from "./FloorPlan";
 
 const TOKEN_KEY = "sip:household-token";
 const DRAFTS_KEY = "sip:household-drafts";
-type Tab = "loads" | "cases" | "inventory" | "members";
+type Tab = "loads" | "cases" | "plan" | "inventory" | "members";
+const TABS: Tab[] = ["loads", "cases", "plan", "inventory", "members"];
 type Me = { household: { id: string; name: string; timeZone: string }; me: { id: string; pseudonym: string; role: string } };
 
 function readToken() {
@@ -22,12 +24,18 @@ function readToken() {
 export default function Household() {
   const [token, setToken] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [tab, setTab] = useState<Tab>("loads");
+  // Rendered only after sign-in on the client, so reading the URL here cannot mismatch hydration.
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = readParam("tab");
+    return t && (TABS as string[]).includes(t) ? (t as Tab) : "loads";
+  });
   const [notice, setNotice] = useState<{ kind: string; text: string } | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [objects, setObjects] = useState<ObjectView[]>([]);
   const [tick, setTick] = useState(0);
   const [offline, setOffline] = useState(false);
+
+  useEffect(() => { if (me) writeParams({ tab }); }, [tab, me]);
 
   useEffect(() => {
     setToken(readToken());
@@ -84,7 +92,7 @@ export default function Household() {
     }
   }, [api, reload, say]);
 
-  const run = useCallback(<T,>(label: string, method: "POST" | "PUT", path: string, body: unknown, ifMatch?: number) =>
+  const run = useCallback(<T,>(label: string, method: Draft["method"], path: string, body: unknown, ifMatch?: number) =>
     send<T>({ id: newDraftId(), label, method, path, body, ifMatch, key: newDraftId(), error: "" }), [send]);
 
   if (!token || !me) return <SignIn api={api} offline={offline} notice={notice} onToken={(t, remember) => {
@@ -95,7 +103,7 @@ export default function Household() {
   }} say={say} />;
 
   const desk: Desk = { api, run, say, tick, reload, role: me.me.role, objects };
-  const tabs: [Tab, string][] = [["loads", "Loads & checkpoints"], ["cases", "Cases"], ["inventory", "Inventory"], ...(me.me.role === "owner" ? [["members", "Members"] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [["loads", "Loads & checkpoints"], ["cases", "Cases"], ["plan", "Floor plan"], ["inventory", "Inventory"], ...(me.me.role === "owner" ? [["members", "Members"] as [Tab, string]] : [])];
 
   return (
     <DeskContext.Provider value={desk}>
@@ -137,6 +145,7 @@ export default function Household() {
           </nav>
           {tab === "loads" && <Loads />}
           {tab === "cases" && <Cases />}
+          {tab === "plan" && <FloorPlan />}
           {tab === "inventory" && <Inventory />}
           {tab === "members" && <Members household={me.household} onDeleted={signOut} />}
         </main>

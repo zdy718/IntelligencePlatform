@@ -31,6 +31,55 @@ public static class EventLog
     }
 }
 
+/// <summary>Edges are bitemporal: ending one supersedes the open row and adds a closed copy.</summary>
+public static class EdgeHistory
+{
+    /// <summary>Edges that are open now and not superseded.</summary>
+    public static IQueryable<Edge> Current(this IQueryable<Edge> q) => q.Where(e => e.ValidTo == null && e.SupersededAt == null);
+
+    /// <summary>The edge held at the cutoff and true at its At (occurrence) time.</summary>
+    public static bool HeldAt(this Edge e, Sock.Domain.Cutoff c) =>
+        new Sock.Domain.Bitemporal(e.ValidFrom, e.RecordedAt, e.SupersededAt).Known(c)
+        && e.ValidFrom <= c.At && (e.ValidTo is null || e.ValidTo > c.At);
+
+    public static Edge New(Guid household, SockObject from, string predicate, SockObject to, DateTimeOffset validFrom, DateTimeOffset now, Guid? sourceEvent, double? weight = null) => new()
+    {
+        Id = Guid.NewGuid(), HouseholdId = household, FromId = from.Id, FromType = from.Type, Predicate = predicate,
+        ToId = to.Id, ToType = to.Type, ValidFrom = validFrom, RecordedAt = now, SourceEventId = sourceEvent, Weight = weight,
+    };
+
+    /// <summary>
+    /// Ends an open edge at <paramref name="validTo"/>. The supersede is written immediately so
+    /// the closed copy never overlaps it under the one-location and one-pair constraints.
+    /// </summary>
+    public static async Task<Edge> End(SockDb db, Edge e, DateTimeOffset validTo, DateTimeOffset now, Guid? sourceEvent, CancellationToken ct = default)
+    {
+        await db.Edges.Where(x => x.Id == e.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.SupersededAt, now), ct);
+        var entry = db.Entry(e);
+        e.SupersededAt = now;
+        if (entry.State != EntityState.Detached) entry.Property(x => x.SupersededAt).IsModified = false;
+        var copy = new Edge
+        {
+            Id = Guid.NewGuid(), HouseholdId = e.HouseholdId, FromId = e.FromId, FromType = e.FromType, Predicate = e.Predicate,
+            ToId = e.ToId, ToType = e.ToType, ValidFrom = e.ValidFrom, ValidTo = validTo, RecordedAt = now,
+            SourceEventId = sourceEvent ?? e.SourceEventId, Weight = e.Weight,
+        };
+        db.Edges.Add(copy);
+        return copy;
+    }
+}
+
+public static class CaseHistory
+{
+    /// <summary>Stores the case as it stands after the event: replay and revision history read these.</summary>
+    public static void Snapshot(SockDb db, CaseRecord c, EventRecord ev) => db.CaseVersions.Add(new CaseVersion
+    {
+        HouseholdId = c.HouseholdId, CaseId = c.Id, Version = c.Version, Kind = ev.Kind, Status = c.Status,
+        Disposition = c.Disposition, SubjectId = c.SubjectId, SubjectKind = c.SubjectKind, MissingQuantity = c.MissingQuantity,
+        Candidate = c.Candidate, EventId = ev.Id, OccurredAt = ev.OccurredAt, RecordedAt = ev.RecordedAt,
+    });
+}
+
 public static class OutboxKinds
 {
     public const string Estimates = "estimates", Report = "report";

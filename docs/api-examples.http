@@ -123,3 +123,81 @@ Authorization: Bearer {{token}}
 ### Intake queue: surplus socks awaiting a home
 GET {{api}}/intake
 Authorization: Bearer {{token}}
+
+### ---- Milestone 5: the intelligence desk ----
+
+### Replay a case as known at a moment (times without an offset are in the household time zone)
+GET {{api}}/cases/C0001/replay?at=2026-12-25T19:23
+Authorization: Bearer {{token}}
+
+### Same moment, retrospectively: reveal records entered later
+GET {{api}}/cases/C0001/replay?at=2026-12-25T19:23&retrospective=true
+Authorization: Bearer {{token}}
+
+### Every instant at which the case changed, with occurrence and recording times
+GET {{api}}/cases/C0001/timeline
+Authorization: Bearer {{token}}
+
+### Case versions, memo revisions and corrections
+GET {{api}}/cases/C0001/history
+Authorization: Bearer {{token}}
+
+### Graph around a focus (hops 1–4, limit 5–200, include=observed,derived,proposed)
+GET {{api}}/cases/C0001/graph?focus=D03&hops=2&limit=60
+Authorization: Bearer {{token}}
+
+### The five questions of §4, at a cutoff
+GET {{api}}/cases/C0001/questions
+Authorization: Bearer {{token}}
+
+### A count that happened earlier, entered late: placed by occurredAt, attached to the load's cases
+POST {{api}}/loads/L17/checkpoints
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: cp-l17-drying-late-01
+If-Match: "4"
+
+{ "stage": "drying", "scope": "counted into the dryer", "complete": true, "locationId": "Y01", "occurredAt": "2026-12-25T17:21:00-06:00", "observations": [{ "subjectId": "S042" }] }
+
+### Look up an event by id or short reference
+GET {{api}}/events/EV:0fc4ac85
+Authorization: Bearer {{token}}
+
+### Correct a count: amend (new revision) or retract. If-Match is the load version.
+POST {{api}}/events/EV:0fc4ac85/corrections
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: correct-cp3-01
+If-Match: "5"
+
+{ "action": "amend", "reason": "S042 was folded inside S041", "observations": [{ "subjectId": "S041" }, { "subjectId": "S042" }] }
+
+### Correct a search. If-Match is the case version.
+POST {{api}}/events/EV:b8a77005/corrections
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: correct-b02-search-01
+If-Match: "3"
+
+{ "action": "retract", "reason": "That was the green basket" }
+
+### Draw a zone (places and appliances only; normalized 0–1 polygon). If-Match is the object version.
+PUT {{api}}/objects/BED/geometry
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: geometry-bed-01
+If-Match: "1"
+
+{ "polygon": [[0.06, 0.1], [0.36, 0.1], [0.36, 0.52], [0.06, 0.52]] }
+
+### Walking link between zones
+POST {{api}}/map/links
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: link-folding-bed-01
+
+{ "a": "FOLDING", "b": "BED", "seconds": 5 }
+
+### Floor plan for a case, with tiers and walking routes from a chosen origin
+GET {{api}}/map?case=C0001&from=FOLDING
+Authorization: Bearer {{token}}

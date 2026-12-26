@@ -1,18 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CaseSummary, CaseView, Recommendations, ReportView } from "./api";
-import { byType, label, nowLocalInput, toIso, useDesk, when } from "./desk";
+import { cutQuery, type CaseSummary, type CaseView, type Cut, type Inspection, type Recommendations, type ReplayState, type ReportView, type Sighting } from "./api";
+import { byType, canWrite, label, lateText, nowLocalInput, readParam, toIso, useDesk, when, writeParams } from "./desk";
+import { CutBar, ReplayPanel, ReplayView } from "./Replay";
+import CaseGraph from "./CaseGraph";
+import { HistoryView, QuestionsView } from "./History";
+import FloorPlan from "./FloorPlan";
+import { CorrectInspection } from "./Correct";
+
+type View = "case" | "replay" | "graph" | "map" | "questions" | "history";
+const VIEWS: [View, string][] = [["case", "Case"], ["replay", "Replay"], ["graph", "Graph"], ["map", "Floor plan"], ["questions", "Questions"], ["history", "History"]];
 
 export default function Cases() {
   const { api, tick } = useDesk();
   const [status, setStatus] = useState("active");
   const [cases, setCases] = useState<CaseSummary[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => readParam("case"));
 
   useEffect(() => {
-    api.get<CaseSummary[]>(`/cases?status=${status}`).then((c) => { setCases(c); setSelected((s) => s ?? c[0]?.number ?? null); }).catch(() => {});
+    api.get<CaseSummary[]>(`/cases?status=${readParam("case") && status === "active" ? "all" : status}`).then((c) => {
+      setCases(status === "active" ? c.filter((x) => x.status !== "closed" || x.number === readParam("case")) : c);
+      setSelected((s) => s ?? c[0]?.number ?? null);
+    }).catch(() => {});
   }, [api, tick, status]);
+  useEffect(() => { if (selected) writeParams({ case: selected }); }, [selected]);
 
   return (
     <div className="hh-split">
@@ -35,11 +47,53 @@ export default function Cases() {
 }
 
 function CaseDetail({ number }: { number: string }) {
+  const [view, setView] = useState<View>(() => (VIEWS.map((v) => v[0]) as string[]).includes(readParam("view") ?? "") ? readParam("view") as View : "case");
+  const [cut, setCut] = useState<Cut>(() => ({ at: readParam("at") ?? undefined, retro: readParam("retro") === "1" }));
+  useEffect(() => { writeParams({ view: view === "case" ? null : view, at: cut.at ?? null, retro: cut.retro ? "1" : null }); }, [view, cut]);
+
+  return (
+    <div>
+      <nav className="subtabs" role="tablist" aria-label={`${number} views`}>
+        {VIEWS.map(([id, name]) => <button key={id} role="tab" className="tab" aria-selected={view === id} onClick={() => setView(id)}>{name}</button>)}
+      </nav>
+      {view !== "history" && <CutBar number={number} cut={cut} onCut={setCut} />}
+      {view === "case" && (cut.at ? <PastCase number={number} cut={cut} /> : <LiveCase number={number} />)}
+      {view === "replay" && <ReplayView number={number} cut={cut} onCut={setCut} />}
+      {view === "graph" && <CaseGraph number={number} cut={cut} />}
+      {view === "map" && <FloorPlan number={number} cut={cut} />}
+      {view === "questions" && <QuestionsView number={number} cut={cut} />}
+      {view === "history" && <HistoryView number={number} />}
+    </div>
+  );
+}
+
+/** A past moment is read-only: actions belong to the present. */
+function PastCase({ number, cut }: { number: string; cut: Cut }) {
   const { api, tick } = useDesk();
+  const [state, setState] = useState<ReplayState | null>(null);
+  useEffect(() => {
+    api.get<ReplayState>(`/cases/${number}/replay${cutQuery(cut)}`).then(setState).catch(() => setState(null));
+  }, [api, number, cut, tick]);
+  if (!state) return <p className="muted">Rewinding…</p>;
+  return <ReplayPanel state={state} heading={`${number} at ${when(cut.at)}`} />;
+}
+
+function Stop({ s, kind }: { s: Sighting; kind: string }) {
+  return (
+    <li>
+      <span className="faint">{kind}:</span> <span className="mono">CP{s.checkpoint}</span>{s.revision > 1 && <span className="chip">rev {s.revision}</span>} {when(s.at)}: {s.statement}{" "}
+      {s.location && <span className="chip">{s.location.code}</span>} <span className="ref">{s.evidence}</span>
+    </li>
+  );
+}
+
+function LiveCase({ number }: { number: string }) {
+  const { api, tick, role } = useDesk();
   const [c, setC] = useState<CaseView | null>(null);
   const [recs, setRecs] = useState<Recommendations | null>(null);
   const [report, setReport] = useState<ReportView | null>(null);
   const [poll, setPoll] = useState(0);
+  const [correcting, setCorrecting] = useState<Inspection | null>(null);
 
   useEffect(() => {
     api.get<CaseView>(`/cases/${number}`).then((v) => {
@@ -51,8 +105,8 @@ function CaseDetail({ number }: { number: string }) {
     }).catch(() => setC(null));
   }, [api, number, tick, poll]);
 
-  // The memorandum is issued by a background job: check back until it arrives.
-  const awaitingReport = c?.status === "closed" && !c.latestReportRevision;
+  // The memorandum is issued by a background job: check back until the current revision arrives.
+  const awaitingReport = c?.status === "closed" && (!c.latestReportRevision || (report !== null && report.status !== "current"));
   useEffect(() => {
     if (!awaitingReport || poll > 15) return;
     const t = setTimeout(() => setPoll((p) => p + 1), 2000);
@@ -61,6 +115,7 @@ function CaseDetail({ number }: { number: string }) {
 
   if (!c) return <p className="muted">Opening {number}…</p>;
   const can = (a: string) => c.availableActions.includes(a);
+  const flagged = new Map((report?.dependsOnCorrected ?? []).map((d) => [d.sentence, d]));
 
   return (
     <div>
@@ -71,8 +126,9 @@ function CaseDetail({ number }: { number: string }) {
         <h3>Where the evidence stops</h3>
         <p>{c.evidenceStops.summary}</p>
         <ul>
-          {c.evidenceStops.lastSeen && <li><span className="mono">CP{c.evidenceStops.lastSeen.checkpoint}</span> {when(c.evidenceStops.lastSeen.at)}: {c.evidenceStops.lastSeen.statement} {c.evidenceStops.lastSeen.location && <span className="chip">{c.evidenceStops.lastSeen.location.code}</span>} <span className="ref">{c.evidenceStops.lastSeen.evidence}</span></li>}
-          <li><span className="mono">CP{c.evidenceStops.firstShort.checkpoint}</span> {when(c.evidenceStops.firstShort.at)}: {c.evidenceStops.firstShort.statement} <span className="ref">{c.evidenceStops.firstShort.evidence}</span></li>
+          {c.evidenceStops.lastSeen && <Stop s={c.evidenceStops.lastSeen} kind="Last seen" />}
+          {c.evidenceStops.firstShort && <Stop s={c.evidenceStops.firstShort} kind="First short" />}
+          {c.evidenceStops.resolvedBy && <Stop s={c.evidenceStops.resolvedBy} kind="Accounted for" />}
         </ul>
         {c.candidate && (
           <div className="notice comparison">
@@ -89,21 +145,31 @@ function CaseDetail({ number }: { number: string }) {
         <section className="panel">
           <h3>Inspections</h3>
           <table className="hh-table">
-            <thead><tr><th>When</th><th>Target</th><th>Method</th><th>Coverage</th><th>Outcome</th><th>By</th></tr></thead>
+            <thead><tr><th>When</th><th>Target</th><th>Method</th><th>Coverage</th><th>Outcome</th><th>By</th><th /></tr></thead>
             <tbody>{c.inspections.map((i) => (
-              <tr key={i.id}><td>{when(i.occurredAt)}</td><td className="mono">{i.target.code}</td><td>{i.method}</td><td>{i.coverage}</td><td className={i.outcome === "not_found" ? "muted" : "green"}>{i.outcome.replace("_", " ")}</td><td>{i.investigator}</td></tr>
+              <tr key={i.id}>
+                <td>{when(i.occurredAt)}{lateText(Math.round((Date.parse(i.recordedAt) - Date.parse(i.occurredAt)) / 60000)) && <div className="faint">{lateText(Math.round((Date.parse(i.recordedAt) - Date.parse(i.occurredAt)) / 60000))}</div>}</td>
+                <td className="mono">{i.target.code}{i.revision > 1 && <span className="chip">rev {i.revision}</span>}</td><td>{i.method}</td><td>{i.coverage}</td>
+                <td className={i.outcome === "not_found" ? "muted" : "green"}>{i.outcome.replace("_", " ")}</td><td>{i.investigator}</td>
+                <td>{canWrite(role) && <button className="btn small ghost" onClick={() => setCorrecting(i)}>Correct…</button>}</td>
+              </tr>
             ))}</tbody>
           </table>
         </section>
       )}
+      {correcting && <CorrectInspection number={c.number} version={c.version} insp={correcting} onDone={() => setCorrecting(null)} />}
 
       {report && (
         <section className="panel memo">
-          <p className="mono muted">{report.body.title} · revision {report.revision} · basis v{report.basisVersion} · {when(report.issuedAt)}{report.status === "withdrawn" ? " · WITHDRAWN" : ""}</p>
-          {report.body.sentences.map((s, i) => <p key={i}>{s.text} {s.refs.map((r) => <span key={r} className="ref">{r}</span>)}</p>)}
+          <p className="mono muted">{report.body.title} · revision {report.revision} · basis v{report.basisVersion} · {when(report.issuedAt)} · {report.status.toUpperCase()}</p>
+          {report.note && <p className="faint">{report.note}</p>}
+          {report.body.sentences.map((s, i) => (
+            <p key={i}>{s.text} {s.refs.map((r) => <span key={r} className={`ref ${flagged.get(i)?.refs.includes(r) ? "corrected" : ""}`}>{r}</span>)}
+              {flagged.has(i) && <span className="chip red" title={flagged.get(i)!.why.join("; ")}>rests on a corrected record</span>}</p>
+          ))}
         </section>
       )}
-      {c.status === "closed" && !report && <p className="muted">The closing memorandum is being prepared by the Bureau&apos;s back office.</p>}
+      {awaitingReport && <p className="muted">The {report ? "restated" : "closing"} memorandum is being prepared by the Bureau&apos;s back office.</p>}
 
       {(can("close") || can("reopen")) && <Disposition c={c} />}
     </div>

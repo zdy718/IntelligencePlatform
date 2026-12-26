@@ -172,8 +172,12 @@ public sealed class ProtocolTests(ApiFixture fx)
         moved.Is(HttpStatusCode.OK);
         Assert.Equal("CHAIR", moved.Str("locatedIn"));
         var history = await fx.WithDb(db => db.Edges.IgnoreQueryFilters()
-            .Where(e => e.HouseholdId == b.HouseholdId && e.Predicate == "LOCATED_IN").CountAsync());
-        Assert.Equal(3, history); // B02→BEDROOM, D03→B02 (closed), D03→CHAIR
+            .Where(e => e.HouseholdId == b.HouseholdId && e.Predicate == "LOCATED_IN")
+            .Select(e => new { e.ValidTo, e.SupersededAt }).ToListAsync());
+        // B02→BEDROOM; D03→B02 as first believed (superseded), D03→B02 closed at the move; D03→CHAIR.
+        Assert.Equal(4, history.Count);
+        Assert.Single(history, e => e.SupersededAt != null && e.ValidTo == null);
+        Assert.Single(history, e => e.SupersededAt == null && e.ValidTo != null);
     }
 
     [Fact]

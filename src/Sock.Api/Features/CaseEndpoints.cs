@@ -96,8 +96,9 @@ public static class CaseEndpoints
             var reports = await db.Reports.Where(r => r.CaseId == c.Id).OrderBy(r => r.Revision).ToListAsync();
             return Results.Ok(reports.Select(r => new
             {
-                r.Revision, r.BasisVersion, issuedAt = Clock.Local(r.IssuedAt, tz),
+                r.Revision, r.BasisVersion, issuedAt = Clock.Local(r.IssuedAt, tz), status = DeskEndpoints.ReportStatus(r), r.Note,
                 withdrawnAt = r.WithdrawnAt is { } w ? Clock.Local(w, tz) : (DateTimeOffset?)null,
+                supersededAt = r.SupersededAt is { } s ? Clock.Local(s, tz) : (DateTimeOffset?)null,
             }));
         }).RequireAuthorization(Policies.Viewer);
 
@@ -108,12 +109,21 @@ public static class CaseEndpoints
             var r = await db.Reports.FirstOrDefaultAsync(x => x.CaseId == c.Id && x.Revision == revision);
             if (r is null) return ApiError.NotFound().ToResult();
             var tz = await Tz(db, c.HouseholdId);
+            // Sentences resting on a record corrected since: question 4 of §4, asked of this memo.
+            var corrected = Questions.CorrectedRefs(await CaseFacts.Read(db, c), Cutoff.Current);
+            var body = Json.Read<ReportBody>(r.Body);
             return Results.Ok(new
             {
                 r.Revision, r.BasisVersion, issuedAt = Clock.Local(r.IssuedAt, tz),
                 withdrawnAt = r.WithdrawnAt is { } w ? Clock.Local(w, tz) : (DateTimeOffset?)null,
-                status = r.WithdrawnAt is null ? "current" : "withdrawn",
-                body = Json.Read<ReportBody>(r.Body),
+                supersededAt = r.SupersededAt is { } s ? Clock.Local(s, tz) : (DateTimeOffset?)null,
+                status = DeskEndpoints.ReportStatus(r), r.Note,
+                body,
+                dependsOnCorrected = body.Sentences.Select((x, i) => new
+                {
+                    sentence = i, refs = x.Refs.Where(corrected.ContainsKey).ToList(),
+                    why = x.Refs.Where(corrected.ContainsKey).Select(k => corrected[k]).Distinct().ToList(),
+                }).Where(x => x.refs.Count > 0),
             });
         }).RequireAuthorization(Policies.Viewer);
 
@@ -137,7 +147,7 @@ public static class CaseEndpoints
 
                 // A repeated glance is not new evidence: same target, method and coverage in the same scene.
                 if (b.Outcome == "not_found" && await db.Inspections.AnyAsync(i => i.CaseId == c.Id && i.TargetId == target.Id
-                        && i.Method == method && i.Coverage == coverage && i.Scene == scene && i.Outcome == "not_found"))
+                        && i.Method == method && i.Coverage == coverage && i.Scene == scene && i.Outcome == "not_found" && i.SupersededAt == null))
                 {
                     if (c.Status == CaseStatuses.Closed) throw new TransitionException("Case is closed");
                     return new CommandResult(200, new
@@ -152,14 +162,14 @@ public static class CaseEndpoints
                 var inspection = new InspectionRecord
                 {
                     Id = Guid.NewGuid(), HouseholdId = c.HouseholdId, CaseId = c.Id, TargetId = target.Id, Method = method,
-                    Coverage = coverage, Scene = scene, Outcome = b.Outcome, ActorId = ctx.Actor.MemberId, OccurredAt = at,
+                    Coverage = coverage, Scene = scene, Outcome = b.Outcome, ActorId = ctx.Actor.MemberId, OccurredAt = at, RecordedAt = ctx.Now,
                 };
+                if (b.Outcome == "candidate_found")
+                    c.Candidate = Json.Write(new CandidateState(inspection.Id, target.Id, b.Description, at));
                 var ev = CaseOps.Bump(db, c, b.Outcome == "not_found" ? "InspectionRecorded" : "CandidateRecorded",
                     new { target = target.DisplayCode, method, coverage, scene, outcome = b.Outcome, description = b.Description }, ctx.Actor, at, ctx.Now);
                 inspection.EventId = ev.Id;
                 db.Inspections.Add(inspection);
-                if (b.Outcome == "candidate_found")
-                    c.Candidate = Json.Write(new CandidateState(inspection.Id, target.Id, b.Description, at));
                 await db.SaveChangesAsync();
 
                 object? next = null;
@@ -198,11 +208,7 @@ public static class CaseEndpoints
                             ctx.Actor, ctx.Now, ctx.Now, CaseCommand.ConfirmMatch);
                         var subject = await db.Objects.SingleAsync(o => o.Id == c.SubjectId);
                         if (subject.Type is ObjectTypes.Sock or ObjectTypes.Group)
-                            db.Edges.Add(new Edge
-                            {
-                                Id = Guid.NewGuid(), HouseholdId = c.HouseholdId, FromId = subject.Id, FromType = subject.Type,
-                                Predicate = Predicates.RecoveredFrom, ToId = target.Id, ToType = target.Type, ValidFrom = ctx.Now, SourceEventId = ev.Id,
-                            });
+                            db.Edges.Add(EdgeHistory.New(c.HouseholdId, subject, Predicates.RecoveredFrom, target, candidate.At, ctx.Now, ev.Id));
                         break;
                     case "reject":
                         c.Status = CaseOps.FromDomain(CaseLifecycle.Transition(CaseOps.ToDomain(c.Status), CaseCommand.RejectMatch));
@@ -254,16 +260,7 @@ public static class CaseEndpoints
                         throw ApiError.Unprocessable("Reopening requires a reason and an evidence reference.", "reason and evidenceId");
                     var evidence = await db.Evidence.FirstOrDefaultAsync(e => e.Code == b.EvidenceId.ToUpper())
                         ?? throw new ApiError(422, "Unknown evidence", $"No evidence {b.EvidenceId}. Record it first with POST /evidence.");
-                    c.Status = CaseOps.FromDomain(CaseLifecycle.Transition(CaseOps.ToDomain(c.Status), CaseCommand.Reopen, b.Reason, evidence.Code));
-                    var previousDisposition = c.Disposition;
-                    c.Disposition = null;
-                    c.ClosedAt = null;
-                    // The old briefing is kept and marked withdrawn; the next closure issues a new revision.
-                    await db.Reports.Where(r => r.CaseId == c.Id && r.WithdrawnAt == null)
-                        .ExecuteUpdateAsync(u => u.SetProperty(r => r.WithdrawnAt, ctx.Now));
-                    ev = CaseOps.Bump(db, c, "CaseReopened", new { reason = b.Reason, evidence = evidence.Code, previousDisposition }, ctx.Actor, ctx.Now, ctx.Now);
-                    await db.Edges.Where(e => e.FromId == c.SubjectId && e.Predicate == Predicates.RecoveredFrom && e.ValidTo == null)
-                        .ExecuteUpdateAsync(u => u.SetProperty(e => e.ValidTo, ctx.Now));
+                    ev = await CaseOps.Reopen(db, c, b.Reason, evidence.Code, null, ctx.Actor, ctx.Now);
                 }
                 else throw ApiError.BadRequest("action must be close or reopen.");
 

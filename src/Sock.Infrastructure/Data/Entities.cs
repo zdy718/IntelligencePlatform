@@ -55,7 +55,8 @@ public sealed class SockObject : IHouseholdOwned
 
 public static class Predicates
 {
-    public const string MemberOf = "MEMBER_OF", ManifestedIn = "MANIFESTED_IN", LocatedIn = "LOCATED_IN", RecoveredFrom = "RECOVERED_FROM";
+    public const string MemberOf = "MEMBER_OF", ManifestedIn = "MANIFESTED_IN", LocatedIn = "LOCATED_IN", RecoveredFrom = "RECOVERED_FROM",
+        Connects = "CONNECTS";
 }
 
 public sealed class Edge : IHouseholdOwned
@@ -68,8 +69,13 @@ public sealed class Edge : IHouseholdOwned
     public Guid ToId { get; set; }
     public string ToType { get; set; } = "";
     public DateTimeOffset ValidFrom { get; set; }
-    public DateTimeOffset? ValidTo { get; set; } // half-open [from, to)
+    public DateTimeOffset? ValidTo { get; set; } // half-open [from, to), occurrence time
     public Guid? SourceEventId { get; set; }
+    // Record time. Ending or correcting an edge never edits it: the row is superseded and a
+    // closed copy is added, so "what did we believe at 22:40" stays answerable.
+    public DateTimeOffset RecordedAt { get; set; }
+    public DateTimeOffset? SupersededAt { get; set; }
+    public double? Weight { get; set; } // CONNECTS: walking time in seconds
 }
 
 public sealed class EventRecord : IHouseholdOwned
@@ -142,6 +148,11 @@ public sealed class CheckpointRecord : IHouseholdOwned
     public Guid? EvidenceId { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
     public string Result { get; set; } = "{}"; // jsonb reconciliation summary
+    public DateTimeOffset RecordedAt { get; set; }
+    public int Revision { get; set; } = 1;     // CP3 rev 2 replaces CP3 rev 1; the label stays CP3
+    public DateTimeOffset? SupersededAt { get; set; }
+    public Guid? SupersededBy { get; set; }    // correction id
+    public Guid? SupersedesId { get; set; }    // previous revision's row
 }
 
 public static class ObservationStatus
@@ -206,6 +217,11 @@ public sealed class InspectionRecord : IHouseholdOwned
     public Guid EventId { get; set; }
     public Guid ActorId { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+    public int Revision { get; set; } = 1;
+    public DateTimeOffset? SupersededAt { get; set; }
+    public Guid? SupersededBy { get; set; }
+    public Guid? SupersedesId { get; set; }
 }
 
 public sealed class Estimate : IHouseholdOwned
@@ -231,7 +247,48 @@ public sealed class Report : IHouseholdOwned
     public int BasisVersion { get; set; }
     public string Body { get; set; } = "{}"; // jsonb
     public DateTimeOffset IssuedAt { get; set; }
-    public DateTimeOffset? WithdrawnAt { get; set; }
+    public DateTimeOffset? WithdrawnAt { get; set; }   // the declaration was withdrawn (case reopened)
+    public DateTimeOffset? SupersededAt { get; set; }  // a newer revision restated it with more or corrected evidence
+    public string? Note { get; set; }
+}
+
+/// <summary>The case as it stood after each version: the basis for replay and revision history.</summary>
+public sealed class CaseVersion : IHouseholdOwned
+{
+    public Guid HouseholdId { get; set; }
+    public Guid CaseId { get; set; }
+    public int Version { get; set; }
+    public string Kind { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string? Disposition { get; set; }
+    public Guid SubjectId { get; set; }
+    public string SubjectKind { get; set; } = "";
+    public int MissingQuantity { get; set; }
+    public string? Candidate { get; set; } // jsonb
+    public Guid EventId { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
+public static class CorrectionActions
+{
+    public const string Retract = "retract", Amend = "amend";
+}
+
+/// <summary>A SUPERSEDES assertion: the corrected record and its replacement are both kept.</summary>
+public sealed class Correction : IHouseholdOwned
+{
+    public Guid Id { get; set; }
+    public Guid HouseholdId { get; set; }
+    public Guid TargetEventId { get; set; }
+    public Guid CorrectionEventId { get; set; }
+    public string TargetKind { get; set; } = ""; // checkpoint | inspection | placement
+    public string Action { get; set; } = CorrectionActions.Amend;
+    public string Reason { get; set; } = "";
+    public Guid EvidenceId { get; set; }
+    public Guid ActorId { get; set; }
+    public string Changes { get; set; } = "{}"; // jsonb
+    public DateTimeOffset RecordedAt { get; set; }
 }
 
 public sealed class OutboxJob : IHouseholdOwned

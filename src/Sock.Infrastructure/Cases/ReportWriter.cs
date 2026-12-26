@@ -18,25 +18,37 @@ public sealed class ReportWriter(SockDb db)
         var tz = household.TimeZone;
         string T(DateTimeOffset t) => Clock.Local(t, tz).ToString("yyyy-MM-dd HH:mm");
 
-        var subject = await db.Objects.SingleAsync(o => o.Id == c.SubjectId, ct);
-        var load = await db.Objects.SingleAsync(o => o.Id == c.LoadId, ct);
-        var stops = await new CaseQueries(db).EvidenceStops(c, ct);
-        var opening = await db.Checkpoints.SingleAsync(x => x.Id == c.OpenedCheckpointId, ct);
-        var result = Json.Read<CheckpointResult>(opening.Result);
+        var facts = await CaseFacts.Read(db, c, ct);
+        var state = Replay.At(facts, Sock.Domain.Cutoff.Current);
+        var subject = facts.Objects[c.SubjectId];
+        var load = facts.Load;
+        var stops = state.EvidenceStops!;
         var events = await db.Events.Where(e => e.StreamId == c.Id).OrderBy(e => e.Version).ToListAsync(ct);
-        var inspections = await (from i in db.Inspections join t in db.Objects on i.TargetId equals t.Id
-                                 where i.CaseId == c.Id orderby i.OccurredAt select new { i, t }).ToListAsync(ct);
+        var inspections = facts.Inspections.Where(x => x.Row.SupersededAt is null)
+            .Select(x => new { i = x.Row, t = facts.Objects[x.Row.TargetId] }).OrderBy(x => x.i.OccurredAt).ToList();
+        var shortCount = stops.FirstShort is { } fs
+            ? facts.Checkpoints.First(x => x.Row.SupersededAt is null && x.Row.Sequence == fs.Checkpoint) : null;
 
         string Cp(Sighting s) => s.Evidence ?? Labels.Checkpoint(s.Checkpoint);
         string Ev(Guid id) => "EV:" + id.ToString("N")[..8];
-        var s = new List<ReportSentence>
+        var s = new List<ReportSentence>();
+        if (stops.FirstShort is { } first && shortCount is not null)
         {
-            new($"At {T(stops.FirstShort.At)} the complete {stops.FirstShort.Stage} count of load {load.DisplayCode} accounted for {result.Matched} of {result.Expected} expected items.",
-                [Cp(stops.FirstShort), Ev(events[0].Id)]),
-        };
-        s.Add(stops.LastSeen is { } seen
-            ? new($"{subject.DisplayCode} was last positively counted at the {seen.Stage} checkpoint at {T(seen.At)}.", [Cp(seen)])
-            : new($"No checkpoint before the short count positively identified {subject.DisplayCode}.", [Cp(stops.FirstShort)]));
+            s.Add(new($"At {T(shortCount.Row.OccurredAt)} the complete {first.Stage} count of load {load.DisplayCode} accounted for {shortCount.Result.Matched} of {shortCount.Result.Expected} expected items.",
+                [Cp(first), Ev(events[0].Id)]));
+            s.Add(stops.LastSeen is { } seen
+                ? new($"{subject.DisplayCode} was last positively counted at the {seen.Stage} checkpoint at {T(facts.Checkpoints.First(x => x.Row.SupersededAt is null && x.Row.Sequence == seen.Checkpoint).Row.OccurredAt)}.", [Cp(seen)])
+                : new($"No checkpoint before the short count positively identified {subject.DisplayCode}.", [Cp(first)]));
+            var late = new[] { stops.LastSeen, stops.FirstShort }.Where(x => x is not null)
+                .Select(x => facts.Checkpoints.First(y => y.Row.SupersededAt is null && y.Row.Sequence == x!.Checkpoint))
+                .Where(x => (x.Row.RecordedAt - x.Row.OccurredAt).TotalMinutes > 30).ToList();
+            foreach (var x in late)
+                s.Add(new($"The {x.Row.Stage} count ({Labels.Checkpoint(x.Row.Sequence)}) was entered {(int)(x.Row.RecordedAt - x.Row.OccurredAt).TotalMinutes} minutes after it was taken; it is placed where it happened.",
+                    [x.EvidenceCode ?? Labels.Checkpoint(x.Row.Sequence)]));
+        }
+        else
+            s.Add(new($"No current count shows {subject.DisplayCode} short: the count that opened this case was corrected or retracted.",
+                [Ev(events[0].Id), .. facts.Corrections.Select(x => facts.EvidenceCodes[x.EvidenceId]).Distinct()]));
 
         var misses = inspections.Where(x => x.i.Outcome == "not_found").ToList();
         if (misses.Count > 0)
@@ -85,6 +97,12 @@ public sealed class ReportWriter(SockDb db)
         if (await db.Reports.AnyAsync(r => r.CaseId == caseId && r.BasisVersion == basisVersion, ct)) return false;
         var body = await Compose(c, ct);
         var revision = (await db.Reports.Where(r => r.CaseId == caseId).MaxAsync(r => (int?)r.Revision, ct) ?? 0) + 1;
+        // The previous memo is kept, marked as restated by this revision.
+        foreach (var prev in await db.Reports.Where(r => r.CaseId == caseId && r.WithdrawnAt == null && r.SupersededAt == null).ToListAsync(ct))
+        {
+            prev.SupersededAt = now;
+            prev.Note = $"Restated by revision {revision} after the record changed.";
+        }
         db.Reports.Add(new Report
         {
             Id = Guid.NewGuid(), HouseholdId = c.HouseholdId, CaseId = c.Id, Revision = revision,

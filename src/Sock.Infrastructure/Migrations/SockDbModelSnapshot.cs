@@ -120,6 +120,79 @@ namespace Sock.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sock.Infrastructure.Data.CaseVersion", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Candidate")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("candidate");
+
+                    b.Property<string>("Disposition")
+                        .HasColumnType("text")
+                        .HasColumnName("disposition");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("MissingQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("missing_quantity");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<string>("SubjectKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject_kind");
+
+                    b.HasKey("CaseId", "Version")
+                        .HasName("pk_case_versions");
+
+                    b.HasIndex("HouseholdId", "CaseId")
+                        .HasDatabaseName("ix_case_versions_household_id_case_id");
+
+                    b.HasIndex("HouseholdId", "EventId")
+                        .HasDatabaseName("ix_case_versions_household_id_event_id");
+
+                    b.HasIndex("HouseholdId", "SubjectId")
+                        .HasDatabaseName("ix_case_versions_household_id_subject_id");
+
+                    b.ToTable("case_versions", (string)null);
+                });
+
             modelBuilder.Entity("Sock.Infrastructure.Data.CheckpointRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -155,10 +228,18 @@ namespace Sock.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
 
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
                     b.Property<string>("Result")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("result");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
 
                     b.Property<string>("Scope")
                         .IsRequired()
@@ -174,11 +255,27 @@ namespace Sock.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("stage");
 
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<Guid?>("SupersededBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("superseded_by");
+
+                    b.Property<Guid?>("SupersedesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supersedes_id");
+
                     b.HasKey("Id")
                         .HasName("pk_checkpoints");
 
                     b.HasAlternateKey("HouseholdId", "Id")
                         .HasName("ak_checkpoints_household_id_id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_checkpoints_event_id");
 
                     b.HasIndex("HouseholdId", "EventId")
                         .HasDatabaseName("ix_checkpoints_household_id_event_id");
@@ -194,11 +291,101 @@ namespace Sock.Infrastructure.Migrations
 
                     b.HasIndex("LoadId", "Sequence")
                         .IsUnique()
-                        .HasDatabaseName("ix_checkpoints_load_id_sequence");
+                        .HasDatabaseName("ux_checkpoints_current_sequence")
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.HasIndex("LoadId", "Sequence", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ix_checkpoints_load_id_sequence_revision");
 
                     b.ToTable("checkpoints", null, t =>
                         {
+                            t.HasCheckConstraint("ck_checkpoints_revision", "revision > 0");
+
                             t.HasCheckConstraint("ck_checkpoints_scope", "length(btrim(scope)) > 0");
+
+                            t.HasCheckConstraint("ck_checkpoints_superseded", "(superseded_at IS NULL) = (superseded_by IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Sock.Infrastructure.Data.Correction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("changes");
+
+                    b.Property<Guid>("CorrectionEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correction_event_id");
+
+                    b.Property<Guid>("EvidenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evidence_id");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("TargetEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_event_id");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("target_kind");
+
+                    b.HasKey("Id")
+                        .HasName("pk_corrections");
+
+                    b.HasAlternateKey("HouseholdId", "Id")
+                        .HasName("ak_corrections_household_id_id");
+
+                    b.HasIndex("TargetEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_corrections_target_event_id");
+
+                    b.HasIndex("HouseholdId", "CorrectionEventId")
+                        .HasDatabaseName("ix_corrections_household_id_correction_event_id");
+
+                    b.HasIndex("HouseholdId", "EvidenceId")
+                        .HasDatabaseName("ix_corrections_household_id_evidence_id");
+
+                    b.HasIndex("HouseholdId", "TargetEventId")
+                        .HasDatabaseName("ix_corrections_household_id_target_event_id");
+
+                    b.ToTable("corrections", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_corrections_action", "action IN ('retract','amend')");
+
+                            t.HasCheckConstraint("ck_corrections_reason", "length(btrim(reason)) > 0");
                         });
                 });
 
@@ -228,9 +415,17 @@ namespace Sock.Infrastructure.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("predicate");
 
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
                     b.Property<Guid?>("SourceEventId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_event_id");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
 
                     b.Property<Guid>("ToId")
                         .HasColumnType("uuid")
@@ -249,11 +444,18 @@ namespace Sock.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("valid_to");
 
+                    b.Property<double?>("Weight")
+                        .HasColumnType("double precision")
+                        .HasColumnName("weight");
+
                     b.HasKey("Id")
                         .HasName("pk_edges");
 
                     b.HasAlternateKey("HouseholdId", "Id")
                         .HasName("ak_edges_household_id_id");
+
+                    b.HasIndex("HouseholdId", "RecordedAt")
+                        .HasDatabaseName("ix_edges_household_id_recorded_at");
 
                     b.HasIndex("HouseholdId", "SourceEventId")
                         .HasDatabaseName("ix_edges_household_id_source_event_id");
@@ -270,7 +472,9 @@ namespace Sock.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_edges_not_self", "from_id <> to_id");
 
-                            t.HasCheckConstraint("ck_edges_typed", "(predicate = 'MEMBER_OF' AND from_type = 'sock' AND to_type IN ('pair','group'))\nOR (predicate = 'MANIFESTED_IN' AND to_type = 'load' AND from_type IN ('sock','group','garment','container'))\nOR (predicate = 'LOCATED_IN' AND from_type IN ('container','appliance','place','garment') AND to_type IN ('place','container','appliance','garment'))\nOR (predicate = 'RECOVERED_FROM' AND from_type IN ('sock','group') AND to_type <> 'load')");
+                            t.HasCheckConstraint("ck_edges_typed", "(predicate = 'MEMBER_OF' AND from_type = 'sock' AND to_type IN ('pair','group'))\nOR (predicate = 'MANIFESTED_IN' AND to_type = 'load' AND from_type IN ('sock','group','garment','container'))\nOR (predicate = 'LOCATED_IN' AND from_type IN ('container','appliance','place','garment') AND to_type IN ('place','container','appliance','garment'))\nOR (predicate = 'RECOVERED_FROM' AND from_type IN ('sock','group') AND to_type <> 'load')\nOR (predicate = 'CONNECTS' AND from_type IN ('place','appliance') AND to_type IN ('place','appliance'))");
+
+                            t.HasCheckConstraint("ck_edges_weight", "(predicate = 'CONNECTS') = (weight IS NOT NULL) AND (weight IS NULL OR weight >= 0)");
                         });
                 });
 
@@ -452,7 +656,7 @@ namespace Sock.Infrastructure.Migrations
 
                     b.ToTable("evidence", null, t =>
                         {
-                            t.HasCheckConstraint("ck_evidence_source", "source_type IN ('manual_count','note','photo')");
+                            t.HasCheckConstraint("ck_evidence_source", "source_type IN ('manual_count','note','photo','correction')");
                         });
                 });
 
@@ -577,9 +781,29 @@ namespace Sock.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("outcome");
 
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
                     b.Property<int>("Scene")
                         .HasColumnType("integer")
                         .HasColumnName("scene");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<Guid?>("SupersededBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("superseded_by");
+
+                    b.Property<Guid?>("SupersedesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supersedes_id");
 
                     b.Property<Guid>("TargetId")
                         .HasColumnType("uuid")
@@ -590,6 +814,10 @@ namespace Sock.Infrastructure.Migrations
 
                     b.HasAlternateKey("HouseholdId", "Id")
                         .HasName("ak_inspections_household_id_id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_inspections_event_id");
 
                     b.HasIndex("HouseholdId", "CaseId")
                         .HasDatabaseName("ix_inspections_household_id_case_id");
@@ -603,11 +831,13 @@ namespace Sock.Infrastructure.Migrations
                     b.HasIndex("CaseId", "TargetId", "Method", "Coverage", "Scene")
                         .IsUnique()
                         .HasDatabaseName("ux_inspections_no_repeated_glance")
-                        .HasFilter("outcome = 'not_found'");
+                        .HasFilter("outcome = 'not_found' AND superseded_at IS NULL");
 
                     b.ToTable("inspections", null, t =>
                         {
                             t.HasCheckConstraint("ck_inspections_outcome", "outcome IN ('not_found','candidate_found')");
+
+                            t.HasCheckConstraint("ck_inspections_superseded", "(superseded_at IS NULL) = (superseded_by IS NULL)");
                         });
                 });
 
@@ -926,9 +1156,17 @@ namespace Sock.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("issued_at");
 
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
                     b.Property<int>("Revision")
                         .HasColumnType("integer")
                         .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
 
                     b.Property<DateTimeOffset?>("WithdrawnAt")
                         .HasColumnType("timestamp with time zone")
@@ -1044,6 +1282,40 @@ namespace Sock.Infrastructure.Migrations
                         .HasConstraintName("fk_cases_objects_household_id_subject_id");
                 });
 
+            modelBuilder.Entity("Sock.Infrastructure.Data.CaseVersion", b =>
+                {
+                    b.HasOne("Sock.Infrastructure.Data.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_versions_households_household_id");
+
+                    b.HasOne("Sock.Infrastructure.Data.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "CaseId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_versions_cases_household_id_case_id");
+
+                    b.HasOne("Sock.Infrastructure.Data.EventRecord", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "EventId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_versions_events_household_id_event_id");
+
+                    b.HasOne("Sock.Infrastructure.Data.SockObject", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "SubjectId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_versions_objects_household_id_subject_id");
+                });
+
             modelBuilder.Entity("Sock.Infrastructure.Data.CheckpointRecord", b =>
                 {
                     b.HasOne("Sock.Infrastructure.Data.Household", null)
@@ -1082,6 +1354,40 @@ namespace Sock.Infrastructure.Migrations
                         .HasPrincipalKey("HouseholdId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_checkpoints_objects_household_id_location_id");
+                });
+
+            modelBuilder.Entity("Sock.Infrastructure.Data.Correction", b =>
+                {
+                    b.HasOne("Sock.Infrastructure.Data.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_corrections_households_household_id");
+
+                    b.HasOne("Sock.Infrastructure.Data.EventRecord", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "CorrectionEventId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_corrections_events_household_id_correction_event_id");
+
+                    b.HasOne("Sock.Infrastructure.Data.Evidence", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "EvidenceId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_corrections_evidence_household_id_evidence_id");
+
+                    b.HasOne("Sock.Infrastructure.Data.EventRecord", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId", "TargetEventId")
+                        .HasPrincipalKey("HouseholdId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_corrections_events_household_id_target_event_id");
                 });
 
             modelBuilder.Entity("Sock.Infrastructure.Data.Edge", b =>

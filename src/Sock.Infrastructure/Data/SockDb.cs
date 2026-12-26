@@ -29,6 +29,8 @@ public sealed class SockDb(DbContextOptions<SockDb> options) : DbContext(options
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<OutboxJob> Outbox => Set<OutboxJob>();
     public DbSet<IdempotentRequest> Requests => Set<IdempotentRequest>();
+    public DbSet<CaseVersion> CaseVersions => Set<CaseVersion>();
+    public DbSet<Correction> Corrections => Set<Correction>();
 
     sealed class UtcConverter() : ValueConverter<DateTimeOffset, DateTimeOffset>(v => v.ToUniversalTime(), v => v);
 
@@ -75,14 +77,17 @@ public sealed class SockDb(DbContextOptions<SockDb> options) : DbContext(options
             RefEvent(e, x => new { x.HouseholdId, x.SourceEventId });
             e.HasIndex(x => new { x.HouseholdId, x.FromId, x.Predicate });
             e.HasIndex(x => new { x.HouseholdId, x.ToId, x.Predicate });
+            e.HasIndex(x => new { x.HouseholdId, x.RecordedAt });
             e.ToTable(t =>
             {
                 t.HasCheckConstraint("ck_edges_interval", "valid_to IS NULL OR valid_to > valid_from");
+                t.HasCheckConstraint("ck_edges_weight", "(predicate = 'CONNECTS') = (weight IS NOT NULL) AND (weight IS NULL OR weight >= 0)");
                 t.HasCheckConstraint("ck_edges_typed", """
                     (predicate = 'MEMBER_OF' AND from_type = 'sock' AND to_type IN ('pair','group'))
                     OR (predicate = 'MANIFESTED_IN' AND to_type = 'load' AND from_type IN ('sock','group','garment','container'))
                     OR (predicate = 'LOCATED_IN' AND from_type IN ('container','appliance','place','garment') AND to_type IN ('place','container','appliance','garment'))
                     OR (predicate = 'RECOVERED_FROM' AND from_type IN ('sock','group') AND to_type <> 'load')
+                    OR (predicate = 'CONNECTS' AND from_type IN ('place','appliance') AND to_type IN ('place','appliance'))
                     """);
                 t.HasCheckConstraint("ck_edges_not_self", "from_id <> to_id");
             });
@@ -118,7 +123,7 @@ public sealed class SockDb(DbContextOptions<SockDb> options) : DbContext(options
         {
             e.Property(x => x.Code).HasMaxLength(20);
             e.HasIndex(x => new { x.HouseholdId, x.Code }).IsUnique();
-            e.ToTable(t => t.HasCheckConstraint("ck_evidence_source", "source_type IN ('manual_count','note','photo')"));
+            e.ToTable(t => t.HasCheckConstraint("ck_evidence_source", "source_type IN ('manual_count','note','photo','correction')"));
         });
 
         Owned<CheckpointRecord>(m, "checkpoints", e =>
@@ -129,8 +134,16 @@ public sealed class SockDb(DbContextOptions<SockDb> options) : DbContext(options
             RefObject(e, x => new { x.HouseholdId, x.LocationId });
             RefEvent(e, x => new { x.HouseholdId, x.EventId });
             RefEvidence(e, x => new { x.HouseholdId, x.EvidenceId });
-            e.HasIndex(x => new { x.LoadId, x.Sequence }).IsUnique();
-            e.ToTable(t => t.HasCheckConstraint("ck_checkpoints_scope", "length(btrim(scope)) > 0"));
+            e.HasIndex(x => new { x.LoadId, x.Sequence }).IsUnique()
+                .HasFilter("superseded_at IS NULL").HasDatabaseName("ux_checkpoints_current_sequence");
+            e.HasIndex(x => new { x.LoadId, x.Sequence, x.Revision }).IsUnique();
+            e.HasIndex(x => x.EventId).IsUnique();
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_checkpoints_scope", "length(btrim(scope)) > 0");
+                t.HasCheckConstraint("ck_checkpoints_revision", "revision > 0");
+                t.HasCheckConstraint("ck_checkpoints_superseded", "(superseded_at IS NULL) = (superseded_by IS NULL)");
+            });
         });
 
         Owned<ObservationRecord>(m, "observations", e =>
@@ -177,8 +190,13 @@ public sealed class SockDb(DbContextOptions<SockDb> options) : DbContext(options
             RefObject(e, x => new { x.HouseholdId, x.TargetId });
             RefEvent(e, x => new { x.HouseholdId, x.EventId });
             e.HasIndex(x => new { x.CaseId, x.TargetId, x.Method, x.Coverage, x.Scene }).IsUnique()
-                .HasFilter("outcome = 'not_found'").HasDatabaseName("ux_inspections_no_repeated_glance");
-            e.ToTable(t => t.HasCheckConstraint("ck_inspections_outcome", "outcome IN ('not_found','candidate_found')"));
+                .HasFilter("outcome = 'not_found' AND superseded_at IS NULL").HasDatabaseName("ux_inspections_no_repeated_glance");
+            e.HasIndex(x => x.EventId).IsUnique();
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_inspections_outcome", "outcome IN ('not_found','candidate_found')");
+                t.HasCheckConstraint("ck_inspections_superseded", "(superseded_at IS NULL) = (superseded_by IS NULL)");
+            });
         });
 
         m.Entity<Estimate>(e =>
@@ -197,6 +215,36 @@ public sealed class SockDb(DbContextOptions<SockDb> options) : DbContext(options
             RefCase(e, x => new { x.HouseholdId, x.CaseId });
             e.HasIndex(x => new { x.CaseId, x.Revision }).IsUnique();
             e.HasIndex(x => new { x.CaseId, x.BasisVersion }).IsUnique();
+        });
+
+        m.Entity<CaseVersion>(e =>
+        {
+            e.ToTable("case_versions");
+            e.HasKey(x => new { x.CaseId, x.Version });
+            e.Property(x => x.Candidate).HasColumnType("jsonb");
+            e.Property(x => x.Kind).HasMaxLength(40);
+            e.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Cascade);
+            RefCase(e, x => new { x.HouseholdId, x.CaseId });
+            RefObject(e, x => new { x.HouseholdId, x.SubjectId });
+            RefEvent(e, x => new { x.HouseholdId, x.EventId });
+            e.HasQueryFilter(x => x.HouseholdId == CurrentHousehold);
+        });
+
+        Owned<Correction>(m, "corrections", e =>
+        {
+            e.Property(x => x.TargetKind).HasMaxLength(20);
+            e.Property(x => x.Action).HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Changes).HasColumnType("jsonb");
+            RefEvent(e, x => new { x.HouseholdId, x.TargetEventId });
+            RefEvent(e, x => new { x.HouseholdId, x.CorrectionEventId });
+            RefEvidence(e, x => new { x.HouseholdId, x.EvidenceId });
+            e.HasIndex(x => x.TargetEventId).IsUnique(); // a record is corrected once; correct the replacement next
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_corrections_action", "action IN ('retract','amend')");
+                t.HasCheckConstraint("ck_corrections_reason", "length(btrim(reason)) > 0");
+            });
         });
 
         Owned<OutboxJob>(m, "outbox", e =>

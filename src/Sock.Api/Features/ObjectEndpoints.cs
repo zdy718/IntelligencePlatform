@@ -49,13 +49,13 @@ public static partial class Objects
 
     public static async Task<object> View(SockDb db, SockObject o)
     {
-        var outgoing = await (from e in db.Edges
+        var outgoing = await (from e in db.Edges.Current()
                               join t in db.Objects on e.ToId equals t.Id
-                              where e.FromId == o.Id && e.ValidTo == null && e.Predicate != Predicates.ManifestedIn
+                              where e.FromId == o.Id && e.Predicate != Predicates.ManifestedIn
                               select new { e.Predicate, t }).ToListAsync();
         var members = o.Type == ObjectTypes.Pair || o.Type == ObjectTypes.Group
-            ? await (from e in db.Edges join s in db.Objects on e.FromId equals s.Id
-                     where e.ToId == o.Id && e.Predicate == Predicates.MemberOf && e.ValidTo == null
+            ? await (from e in db.Edges.Current() join s in db.Objects on e.FromId equals s.Id
+                     where e.ToId == o.Id && e.Predicate == Predicates.MemberOf
                      orderby s.DisplayCode select s.DisplayCode).ToListAsync()
             : null;
         return new
@@ -70,16 +70,13 @@ public static partial class Objects
         };
     }
 
-    static Edge NewEdge(Guid household, SockObject from, string predicate, SockObject to, DateTimeOffset at, Guid? evt) => new()
-    {
-        Id = Guid.NewGuid(), HouseholdId = household, FromId = from.Id, FromType = from.Type, Predicate = predicate,
-        ToId = to.Id, ToType = to.Type, ValidFrom = at, SourceEventId = evt,
-    };
+    static Edge NewEdge(Guid household, SockObject from, string predicate, SockObject to, DateTimeOffset at, Guid? evt) =>
+        EdgeHistory.New(household, from, predicate, to, at, at, evt);
 
     static async Task<Containment> CurrentContainment(SockDb db)
     {
         var tree = new Containment();
-        var edges = await db.Edges.Where(e => e.Predicate == Predicates.LocatedIn && e.ValidTo == null).ToListAsync();
+        var edges = await db.Edges.Current().Where(e => e.Predicate == Predicates.LocatedIn).ToListAsync();
         foreach (var e in edges) tree.Place(e.FromId.ToString(), e.ToId.ToString());
         return tree;
     }
@@ -171,13 +168,15 @@ public static partial class Objects
                 o.Version++;
                 var ev = EventLog.Append(db, o.HouseholdId, o.Id, o.Version, "ObjectMoved",
                     new { to = parent?.DisplayCode }, ctx.Actor.MemberId, at, ctx.Now);
-                var current = await db.Edges.Where(e => e.FromId == o.Id && e.Predicate == Predicates.LocatedIn && e.ValidTo == null).ToListAsync();
+                if (at > ctx.Now.AddMinutes(5)) throw ApiError.BadRequest("A move cannot occur in the future.");
+                // A move entered late keeps its real time: replays before it was entered still show the old placement.
+                var current = await db.Edges.Current().Where(e => e.FromId == o.Id && e.Predicate == Predicates.LocatedIn).ToListAsync();
                 foreach (var e in current)
                 {
                     if (at <= e.ValidFrom) throw ApiError.Unprocessable("A move must happen after the current placement began.");
-                    e.ValidTo = at;
+                    await EdgeHistory.End(db, e, at, ctx.Now, ev.Id);
                 }
-                if (parent is not null) db.Edges.Add(NewEdge(o.HouseholdId, o, Predicates.LocatedIn, parent, at, ev.Id));
+                if (parent is not null) db.Edges.Add(EdgeHistory.New(o.HouseholdId, o, Predicates.LocatedIn, parent, at, ctx.Now, ev.Id));
                 await db.SaveChangesAsync();
                 return new CommandResult(200, await View(db, o), o.Version);
             }, async () => (await db.Objects.AsNoTracking().FirstOrDefaultAsync(x => x.DisplayCode == idOrCode.ToUpper() || x.Id.ToString() == idOrCode))?.Version,
@@ -192,10 +191,10 @@ public static partial class Objects
                 if (string.IsNullOrWhiteSpace(ctx.Body.Reason)) throw ApiError.BadRequest("reason is required.");
                 o.RetiredAt = ctx.Now;
                 o.Version++;
-                EventLog.Append(db, o.HouseholdId, o.Id, o.Version, "ObjectRetired", new { reason = ctx.Body.Reason }, ctx.Actor.MemberId, ctx.Now, ctx.Now);
+                var retired = EventLog.Append(db, o.HouseholdId, o.Id, o.Version, "ObjectRetired", new { reason = ctx.Body.Reason }, ctx.Actor.MemberId, ctx.Now, ctx.Now);
                 // Pair membership ends with retirement; the historical edge is kept.
-                foreach (var e in await db.Edges.Where(e => (e.FromId == o.Id || e.ToId == o.Id) && e.Predicate == Predicates.MemberOf && e.ValidTo == null).ToListAsync())
-                    e.ValidTo = ctx.Now;
+                foreach (var e in await db.Edges.Current().Where(e => (e.FromId == o.Id || e.ToId == o.Id) && e.Predicate == Predicates.MemberOf).ToListAsync())
+                    await EdgeHistory.End(db, e, ctx.Now, ctx.Now, retired.Id);
                 await db.SaveChangesAsync();
                 return new CommandResult(200, await View(db, o), o.Version);
             }, requireVersion: true)).RequireAuthorization(Policies.Investigator);

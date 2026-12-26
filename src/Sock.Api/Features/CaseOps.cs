@@ -35,7 +35,8 @@ public static class CaseOps
             Status = CaseStatuses.Open, Version = 1, OpenedCheckpointId = checkpoint.Id, OpenedAt = checkpoint.OccurredAt,
         };
         db.Cases.Add(c);
-        EventLog.Append(db, household, c.Id, 1, "CaseOpened", payload, actor.MemberId, checkpoint.OccurredAt, now);
+        var ev = EventLog.Append(db, household, c.Id, 1, "CaseOpened", payload, actor.MemberId, checkpoint.OccurredAt, now);
+        CaseHistory.Snapshot(db, c, ev);
         OutboxWriter.Estimates(db, c, now);
         return c;
     }
@@ -45,7 +46,30 @@ public static class CaseOps
     {
         c.Version++;
         var ev = EventLog.Append(db, c.HouseholdId, c.Id, c.Version, kind, payload, actor.MemberId, occurredAt, now);
+        CaseHistory.Snapshot(db, c, ev);
         if (c.Status != CaseStatuses.Closed) OutboxWriter.Estimates(db, c, now);
+        return ev;
+    }
+
+    /// <summary>
+    /// Reopens a closed case: the old briefing is kept and marked withdrawn, the recovery link
+    /// is ended, and the next closure issues a new revision.
+    /// </summary>
+    public static async Task<EventRecord> Reopen(SockDb db, CaseRecord c, string reason, string evidenceCode, object? extra, Actor actor, DateTimeOffset now)
+    {
+        c.Status = FromDomain(CaseLifecycle.Transition(ToDomain(c.Status), CaseCommand.Reopen, reason, evidenceCode));
+        var previousDisposition = c.Disposition;
+        c.Disposition = null;
+        c.ClosedAt = null;
+        c.Candidate = null;
+        foreach (var r in await db.Reports.Where(r => r.CaseId == c.Id && r.WithdrawnAt == null).ToListAsync())
+        {
+            r.WithdrawnAt = now;
+            r.Note = $"Withdrawn: case reopened ({reason}).";
+        }
+        var ev = Bump(db, c, "CaseReopened", new { reason, evidence = evidenceCode, previousDisposition, detail = extra }, actor, now, now);
+        foreach (var e in await db.Edges.Current().Where(e => e.FromId == c.SubjectId && e.Predicate == Predicates.RecoveredFrom).ToListAsync())
+            await EdgeHistory.End(db, e, now, now, ev.Id);
         return ev;
     }
 
@@ -58,6 +82,20 @@ public static class CaseOps
         c.ClosedAt = occurredAt;
         var ev = Bump(db, c, "CaseClosed", payload, actor, occurredAt, now);
         OutboxWriter.Report(db, c, now);
+        await ReconcileLoadAfter(db, c, actor, occurredAt, now);
+        return ev;
+    }
+
+    /// <summary>Notes on a case that the record beneath it changed; a closed case gets a restated memo.</summary>
+    public static EventRecord Annotate(SockDb db, CaseRecord c, string kind, object payload, Actor actor, DateTimeOffset now)
+    {
+        var ev = Bump(db, c, kind, payload, actor, now, now);
+        if (c.Status == CaseStatuses.Closed) OutboxWriter.Report(db, c, now);
+        return ev;
+    }
+
+    static async Task ReconcileLoadAfter(SockDb db, CaseRecord c, Actor actor, DateTimeOffset occurredAt, DateTimeOffset now)
+    {
         if (await MaybeReconcileLoad(db, c.LoadId))
         {
             var load = await db.Loads.SingleAsync(l => l.Id == c.LoadId);
@@ -65,7 +103,6 @@ public static class CaseOps
             EventLog.Append(db, c.HouseholdId, load.Id, load.Version, "LoadReconciled", new { closedCase = Db.CaseNumber(c.Number) },
                 actor.MemberId, occurredAt, now);
         }
-        return ev;
     }
 
     /// <summary>Sets the stage to reconciled if it applies; the caller records the load event.</summary>

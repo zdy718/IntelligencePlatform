@@ -92,6 +92,8 @@ HouseholdEndpoints.Map(api);
 Objects.Map(api);
 LoadEndpoints.Map(api);
 CaseEndpoints.Map(api);
+CorrectionEndpoints.Map(api);
+DeskEndpoints.Map(api);
 
 app.Run();
 

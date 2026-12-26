@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LoadSummary, LoadView, CheckpointResult } from "./api";
-import { byType, canWrite, label, nowLocalInput, toIso, useDesk, when } from "./desk";
+import type { LoadSummary, LoadView, CheckpointResult, CheckpointRow } from "./api";
+import { byType, canWrite, label, lateText, nowLocalInput, toIso, useDesk, when } from "./desk";
+import { CorrectCheckpoint } from "./Correct";
 
 const STAGES = ["planned", "washing", "transferring", "drying", "folding"] as const;
 const STAGE_LABEL: Record<string, string> = { planned: "intake", washing: "washing", transferring: "transferring", drying: "drying", folding: "folding", reconciled: "reconciled" };
@@ -91,6 +92,7 @@ function ResultLine({ r }: { r: CheckpointResult }) {
 function LoadDetail({ code }: { code: string }) {
   const { api, tick, role } = useDesk();
   const [load, setLoad] = useState<LoadView | null>(null);
+  const [correcting, setCorrecting] = useState<CheckpointRow | null>(null);
   useEffect(() => { api.get<LoadView>(`/loads/${code}`).then(setLoad).catch(() => setLoad(null)); }, [api, code, tick]);
   if (!load) return <p className="muted">Loading {code}…</p>;
   const ids = load.manifest.slots.filter((s) => s.subject).map((s) => s.subject!);
@@ -106,30 +108,50 @@ function LoadDetail({ code }: { code: string }) {
           {load.skippedStages.length > 0 && <> · skipped: {load.skippedStages.join(", ")}</>}
         </p>
         <h3>Chain of custody</h3>
+        <p className="faint">Counts appear in the order they happened. A count entered late is placed where it belongs and marked.</p>
         {load.checkpoints.length === 0 ? <p className="muted">No checkpoints yet. Count at intake first.</p> : (
           <ol className="hh-chain">
             {load.checkpoints.map((c) => (
               <li key={c.sequence} className={c.complete ? "" : "partial"}>
-                <span className="mono">{c.label}</span> <strong>{STAGE_LABEL[c.stage]}</strong> {c.location && <span className="chip">{c.location}</span>} <span className="faint">{when(c.occurredAt)} · {c.complete ? "complete" : "partial"} · {c.scope}</span>
+                <span className="mono">{c.label}</span>{c.revision > 1 && <span className="chip">rev {c.revision}</span>} <strong>{STAGE_LABEL[c.stage]}</strong> {c.location && <span className="chip">{c.location}</span>} <span className="faint">{when(c.occurredAt)} · {c.complete ? "complete" : "partial"} · {c.scope}</span>
                 {c.evidence && <span className="ref"> {c.evidence}</span>}
+                {c.late && <span className="chip amber">entered late</span>}
+                {lateText(c.minutesLate) && <span className="faint"> · {lateText(c.minutesLate)}</span>}
+                {canWrite(role) && <button className="btn small ghost" onClick={() => setCorrecting(c)} aria-label={`Correct ${c.label}`}>Correct…</button>}
                 <div><ResultLine r={c.result} /></div>
               </li>
             ))}
           </ol>
         )}
+        {load.history.length > 0 && (
+          <details>
+            <summary className="faint">{load.history.length} superseded revision{load.history.length === 1 ? "" : "s"} (kept, not erased)</summary>
+            <ul>{load.history.map((c) => (
+              <li key={`${c.sequence}.${c.revision}`} className="superseded">
+                <span className="mono">{c.label}</span> <span className="chip">rev {c.revision}</span> {STAGE_LABEL[c.stage]} · {when(c.occurredAt)} · <ResultLine r={c.result} />
+                {c.correction && <div className="faint">{c.correction.action === "retract" ? "Withdrawn" : "Restated"} {when(c.supersededAt)}: {c.correction.reason}</div>}
+              </li>
+            ))}</ul>
+          </details>
+        )}
         {load.cases.length > 0 && (
           <p>Cases: {load.cases.map((c) => <span key={c.id} className="chip">{c.number} · {c.status}{c.disposition ? ` (${c.disposition})` : ""}</span>)}</p>
         )}
       </section>
-      {canWrite(role) && load.stage !== "reconciled" && <CheckpointForm load={load} />}
+      {correcting && <CorrectCheckpoint load={load} cp={correcting} onDone={() => setCorrecting(null)} />}
+      {canWrite(role) && <CheckpointForm load={load} />}
     </div>
   );
 }
 
 function CheckpointForm({ load }: { load: LoadView }) {
   const { objects, run } = useDesk();
-  const allowed = STAGES.filter((s) => STAGES.indexOf(s) >= STAGES.indexOf(load.stage as typeof STAGES[number]) && !load.skippedStages.includes(s));
+  // Earlier stages stay available for counts that happened earlier and are entered late.
+  const current = load.stage === "reconciled" ? STAGES.length : STAGES.indexOf(load.stage as typeof STAGES[number]);
+  const allowed = [...STAGES.filter((s) => STAGES.indexOf(s) >= current), ...STAGES.filter((s) => STAGES.indexOf(s) < current)]
+    .filter((s) => !load.skippedStages.includes(s));
   const [stage, setStage] = useState<string>(allowed[0] ?? "folding");
+  const isLate = STAGES.indexOf(stage as typeof STAGES[number]) < current;
   const [scope, setScope] = useState("");
   const [complete, setComplete] = useState(true);
   const [location, setLocation] = useState("");
@@ -146,7 +168,7 @@ function CheckpointForm({ load }: { load: LoadView }) {
 
   const ids = load.manifest.slots.filter((s) => s.subject).map((s) => s.subject!);
   const groups = [...new Set(load.manifest.slots.filter((s) => s.group).map((s) => s.group!))];
-  const between = STAGES.filter((s) => STAGES.indexOf(s) > STAGES.indexOf(load.stage as typeof STAGES[number]) && STAGES.indexOf(s) < STAGES.indexOf(stage as typeof STAGES[number]));
+  const between = isLate || load.stage === "reconciled" ? [] : STAGES.filter((s) => STAGES.indexOf(s) > STAGES.indexOf(load.stage as typeof STAGES[number]) && STAGES.indexOf(s) < STAGES.indexOf(stage as typeof STAGES[number]));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,7 +187,8 @@ function CheckpointForm({ load }: { load: LoadView }) {
 
   return (
     <form className="panel" onSubmit={submit} aria-label="Record a checkpoint">
-      <h2>Record a checkpoint</h2>
+      <h2>{load.stage === "reconciled" ? "Enter a count that happened earlier" : "Record a checkpoint"}</h2>
+      {(isLate || load.stage === "reconciled") && <p className="notice info">An earlier stage is a late entry: set <strong>When</strong> to the time it really happened. It will be placed there and attached to this load&apos;s cases; the latest count still decides them.</p>}
       {last && (
         <div className={`notice ${last.result.status === "short" ? "duplicate" : "found"}`}>
           <ResultLine r={last.result} />
@@ -173,6 +196,7 @@ function CheckpointForm({ load }: { load: LoadView }) {
           {last.cases.refined?.length > 0 && <> Refined to an individual: {last.cases.refined.join(", ")}.</>}
           {last.cases.closed?.length > 0 && <> Closed by this count: {last.cases.closed.join(", ")}.</>}
           {last.cases.unchanged?.length > 0 && <> Already under investigation: {last.cases.unchanged.join(", ")}.</>}
+          {last.cases.annotated?.length > 0 && <> Attached as late evidence to: {last.cases.annotated.join(", ")}.</>}
         </div>
       )}
       <div className="grid-3">

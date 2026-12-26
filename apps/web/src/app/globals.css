@@ -226,3 +226,58 @@ table.data tr.selected td { background: #1d2a36; }
 @media (max-width: 760px) { .hh-split { grid-template-columns: 1fr; } }
 .ranked li ul li { border: none; background: none; padding: 0; margin: 0.15rem 0; }
 .ranked li ul { margin: 0.3rem 0; padding-left: 1.1rem; }
+
+/* ---- Household intelligence desk (milestone 5) ---- */
+.chip.amber { color: var(--amber); border-color: var(--amber); }
+.chip.green { color: var(--green); border-color: var(--green); }
+.chip.blue { color: var(--blue); border-color: var(--blue); }
+.chip { margin-left: 0.25rem; }
+.subtabs { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.6rem; border-bottom: 1px solid var(--line); }
+.cutbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.45rem 0.7rem; margin-bottom: 0.8rem;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: 0.88rem; }
+.cutbar.past { border-color: var(--amber); }
+.cutbar input[type="range"] { flex: 1 1 200px; width: auto !important; display: inline-block !important; margin: 0 !important; padding: 0 !important; accent-color: var(--amber); }
+.cutbar label.inline { margin: 0 !important; }
+.replay.as_known_then, .replay.retrospective { border-color: var(--amber); }
+.hh-chain li.future { opacity: 0.4; }
+.hidden-note { color: var(--amber); font-size: 0.85rem; margin: 0.4rem 0 0; }
+.compare .panel { margin: 0; }
+.grid-2.compare { gap: 0.8rem; align-items: start; }
+.mini-ranked { margin: 0.2rem 0 0; padding-left: 1.3rem; font-size: 0.9rem; }
+.mini-ranked li.done, .ranked li.done { opacity: 0.65; }
+.diff { border-left: 3px solid var(--amber); padding: 0.3rem 0.8rem 0.3rem 1.6rem; background: var(--panel-2); margin: 0.6rem 0; }
+.memo .removed { text-decoration: line-through; color: var(--muted); }
+.memo .added { border-left: 3px solid var(--green); padding-left: 0.5rem; }
+.ref.corrected { color: var(--red); text-decoration: line-through; }
+.superseded { color: var(--muted); padding: 0.2rem 0; }
+.correction { border-color: var(--amber); }
+.answers > li { margin-bottom: 0.8rem; }
+.answers > li p { margin: 0.2rem 0; }
+.linkish { background: none; border: none; color: var(--blue); cursor: pointer; padding: 0; font: inherit; }
+.linkish:hover { text-decoration: underline; }
+.legend-key { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--blue); vertical-align: middle; }
+.legend-key.derived { border-top-color: #5d7f9c; }
+.legend-key.proposed { border-top: 2px dashed var(--amber); }
+ul.legend { list-style: none; padding: 0; flex-direction: column; gap: 0.15rem; }
+.graph-svg, .plan-svg { width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; margin: 0.6rem 0; }
+.g-edge { stroke: var(--blue); stroke-width: 1.6; cursor: pointer; }
+.g-edge.derived { stroke: #5d7f9c; }
+.g-edge.proposed { stroke: var(--amber); stroke-dasharray: 6 5; }
+.g-edge.sel { stroke-width: 3.5; }
+.g-node { cursor: pointer; }
+.g-node circle { fill: var(--panel-2); stroke: var(--line-strong); stroke-width: 1.5; }
+.g-node.focus circle { stroke: var(--amber); stroke-width: 2.5; }
+.g-node.sock circle { stroke: var(--text); }
+.g-node.garment circle, .g-node.container circle { stroke: var(--blue); }
+.g-node text { fill: var(--text); font-family: var(--mono); font-size: 10px; pointer-events: none; }
+.g-node .g-more { fill: var(--amber); font-size: 9px; }
+.p-zone { fill: var(--amber); fill-opacity: 0; stroke: var(--line-strong); stroke-width: 1; }
+.p-zone.room { stroke: var(--muted); stroke-width: 2; fill: none; }
+.p-link { stroke: var(--blue); stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.7; }
+.p-label { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
+.p-label.room { font-size: 12px; fill: var(--text); }
+.p-item { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.p-item.target { fill: var(--amber); }
+.p-item.searched { fill: var(--muted); text-decoration: line-through; }
+.p-origin { fill: var(--blue); }
+@media (prefers-reduced-motion: reduce) { .notice { animation: none; } }

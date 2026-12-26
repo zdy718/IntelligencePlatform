@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { Api, ObjectView } from "./api";
+import type { Api, Method, ObjectView } from "./api";
 
 export type Say = (kind: "info" | "error" | "found" | "duplicate", text: string) => void;
 
-export type Run = <T>(label: string, method: "POST" | "PUT", path: string, body: unknown, ifMatch?: number) => Promise<T | undefined>;
+export type Run = <T>(label: string, method: Method, path: string, body: unknown, ifMatch?: number) => Promise<T | undefined>;
 
 export type Desk = {
   api: Api;
@@ -50,4 +50,27 @@ export function nowLocalInput() {
 
 export function toIso(local: string) {
   return local ? new Date(local).toISOString() : undefined;
+}
+
+/** Reads and writes one query parameter so a refresh returns to the same question (§3). */
+export function readParam(name: string): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get(name);
+}
+
+export function writeParams(values: Record<string, string | null | undefined>) {
+  if (typeof window === "undefined") return;
+  const p = new URLSearchParams(window.location.search);
+  for (const [k, v] of Object.entries(values)) {
+    if (v === null || v === undefined || v === "") p.delete(k);
+    else p.set(k, v);
+  }
+  const q = p.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}`);
+}
+
+/** Minutes between two API times, for "entered 67 min after it happened". */
+export function lateText(minutes: number) {
+  if (minutes < 30) return "";
+  return minutes < 120 ? `entered ${minutes} min after it happened` : `entered ${Math.round(minutes / 6) / 10} h after it happened`;
 }

@@ -37,21 +37,36 @@ public static class LoadEndpoints
         var checkpoints = await (from c in db.Checkpoints
                                  join loc in db.Objects on c.LocationId equals loc.Id into lj from loc in lj.DefaultIfEmpty()
                                  join ev in db.Evidence on c.EvidenceId equals ev.Id into ej from ev in ej.DefaultIfEmpty()
-                                 where c.LoadId == loadId orderby c.Sequence
+                                 where c.LoadId == loadId
                                  select new { c, location = loc == null ? null : loc.DisplayCode, evidence = ev == null ? null : ev.Code }).ToListAsync();
+        var corrections = await db.Corrections.Where(x => checkpoints.Select(c => c.c.EventId).Contains(x.TargetEventId)).ToListAsync();
         var cases = await db.Cases.Where(c => c.LoadId == loadId).OrderBy(c => c.Number)
             .Select(c => new { c.Id, c.Number, c.Status, c.Disposition, c.SubjectKind, c.MissingQuantity, c.Version }).ToListAsync();
+        var current = checkpoints.Where(x => x.c.SupersededAt == null).ToList();
+        object Row(CheckpointRecord c, string? location, string? evidence)
+        {
+            var correction = corrections.FirstOrDefault(k => k.TargetEventId == c.EventId);
+            return new
+            {
+                sequence = c.Sequence, revision = c.Revision, label = Labels.Checkpoint(c.Sequence), stage = c.Stage, scope = c.Scope,
+                complete = c.Complete, location, evidence, eventId = c.EventId,
+                occurredAt = Clock.Local(c.OccurredAt, tz), recordedAt = Clock.Local(c.RecordedAt, tz),
+                minutesLate = (int)Math.Max(0, (c.RecordedAt - c.OccurredAt).TotalMinutes),
+                // Entered after a count that happened later than it did.
+                late = current.Any(o => o.c.Sequence < c.Sequence && o.c.OccurredAt > c.OccurredAt),
+                result = Json.Read<CheckpointResult>(c.Result),
+                supersededAt = c.SupersededAt is { } sAt ? Clock.Local(sAt, tz) : (DateTimeOffset?)null,
+                correction = correction is null ? null : new { correction.Id, correction.Action, correction.Reason },
+            };
+        }
         return new
         {
             id = o.Id, displayCode = o.DisplayCode, stage = l.Stage, skippedStages = l.SkippedStages, version = l.Version,
             openedAt = Clock.Local(l.OpenedAt, tz),
             manifest = new { expected = slots.Count, slots, travelers },
-            checkpoints = checkpoints.Select(x => new
-            {
-                sequence = x.c.Sequence, label = Labels.Checkpoint(x.c.Sequence), stage = x.c.Stage, scope = x.c.Scope,
-                complete = x.c.Complete, location = x.location, evidence = x.evidence,
-                occurredAt = Clock.Local(x.c.OccurredAt, tz), result = Json.Read<CheckpointResult>(x.c.Result),
-            }),
+            // Current counts in the order they happened; earlier revisions are kept under history.
+            checkpoints = current.OrderBy(x => x.c.OccurredAt).ThenBy(x => x.c.Sequence).Select(x => Row(x.c, x.location, x.evidence)),
+            history = checkpoints.Where(x => x.c.SupersededAt != null).OrderBy(x => x.c.Sequence).ThenBy(x => x.c.Revision).Select(x => Row(x.c, x.location, x.evidence)),
             cases = cases.Select(c => new { c.Id, number = Db.CaseNumber(c.Number), c.Status, c.Disposition, c.SubjectKind, c.MissingQuantity, c.Version }),
         };
     }
@@ -97,11 +112,7 @@ public static class LoadEndpoints
             db.Loads.Add(load);
             var ev = EventLog.Append(db, h, o.Id, 1, "LoadPlanned", new { displayCode = code, b.Socks, b.Groups, b.Travelers }, ctx.Actor.MemberId, at, ctx.Now);
 
-            Edge Manifest(SockObject item) => new()
-            {
-                Id = Guid.NewGuid(), HouseholdId = h, FromId = item.Id, FromType = item.Type, Predicate = Predicates.ManifestedIn,
-                ToId = o.Id, ToType = ObjectTypes.Load, ValidFrom = at, SourceEventId = ev.Id,
-            };
+            Edge Manifest(SockObject item) => EdgeHistory.New(h, item, Predicates.ManifestedIn, o, at, ctx.Now, ev.Id);
 
             var slots = 0;
             foreach (var s in (b.Socks ?? []).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -155,120 +166,107 @@ public static class LoadEndpoints
         }).RequireAuthorization(Policies.Viewer);
     }
 
-    static async Task<CommandResult> Checkpoint(SockDb db, string idOrCode, CommandContext<RecordCheckpoint> ctx)
+    /// <summary>The load's manifest as domain slots, with the group memberships needed to read observations.</summary>
+    internal sealed record ManifestContext(
+        List<ManifestSlotRecord> SlotRows, List<DomainSlot> Manifest, Dictionary<Guid, List<string>> GroupsOf,
+        HashSet<string> AnonymousGroups, HashSet<string> IndividualCodes);
+
+    internal static async Task<ManifestContext> ReadManifest(SockDb db, Guid loadId)
     {
-        var b = ctx.Body;
-        var h = ctx.Actor.HouseholdId;
-        var loadObj = await ResolveLoad(db, idOrCode);
-        var load = await db.Loads.SingleAsync(l => l.Id == loadObj.Id);
-        if (ctx.ExpectedVersion != load.Version) throw ApiError.Stale(load.Version);
-
-        // Stage rules: forward only, explicit skips, nothing after reconciliation.
-        var stage = b.Stage == "intake" ? LoadStages.Planned : b.Stage;
-        if (stage is null || stage == LoadStages.Reconciled || LoadStages.IndexOf(stage) < 0)
-            throw ApiError.BadRequest("stage must be intake (planned), washing, transferring, drying or folding.");
-        if (load.Stage == LoadStages.Reconciled) throw ApiError.Unprocessable($"Load {loadObj.DisplayCode} is already reconciled.");
-        if (LoadStages.IndexOf(stage) < LoadStages.IndexOf(load.Stage))
-            throw ApiError.Unprocessable($"A {stage} checkpoint cannot follow the {load.Stage} stage. Record a correction instead.", "correction (milestone 5)");
-        if (load.SkippedStages.Contains(stage)) throw ApiError.Unprocessable($"The {stage} stage was recorded as skipped for this load.");
-        foreach (var skip in b.SkippedStages ?? [])
-        {
-            var i = LoadStages.IndexOf(skip);
-            if (i <= LoadStages.IndexOf(load.Stage) || i >= LoadStages.IndexOf(stage))
-                throw ApiError.BadRequest($"Skipped stage '{skip}' must lie between the current stage and {stage}.");
-            if (!load.SkippedStages.Contains(skip)) load.SkippedStages = [.. load.SkippedStages, skip];
-        }
-        var scope = (b.Scope ?? "").Trim();
-        if (scope.Length is 0 or > 200) throw ApiError.BadRequest("scope is required even for an incomplete count, for example \"whole basket\" or \"photo of the folding surface\".");
-        if (b.Complete is null) throw ApiError.BadRequest("complete is required: was every item in scope counted?");
-        var at = b.OccurredAt ?? ctx.Now;
-        if (at > ctx.Now.AddMinutes(5)) throw ApiError.BadRequest("A checkpoint cannot occur in the future.");
-        var previous = await db.Checkpoints.Where(c => c.LoadId == load.Id).OrderByDescending(c => c.Sequence).FirstOrDefaultAsync();
-        if (previous is not null && at < previous.OccurredAt)
-            throw ApiError.Unprocessable("Checkpoints are recorded in order. This one occurred before the previous checkpoint.", "correction (milestone 5)");
-        SockObject? location = b.LocationId is null ? null
-            : await Objects.Resolve(db, b.LocationId, "locationId", ObjectTypes.Appliance, ObjectTypes.Container, ObjectTypes.Place, ObjectTypes.Garment);
-
-        // The manifest as domain slots.
-        var slotRows = await db.ManifestSlots.Where(s => s.LoadId == load.Id).OrderBy(s => s.Slot).ToListAsync();
-        var groupEdges = await (from e in db.Edges join g in db.Objects on e.ToId equals g.Id
-                                where e.Predicate == Predicates.MemberOf && e.ToType == ObjectTypes.Group && e.ValidTo == null
-                                select new { e.FromId, g.Id, g.DisplayCode }).ToListAsync();
+        var slotRows = await db.ManifestSlots.Where(s => s.LoadId == loadId).OrderBy(s => s.Slot).ToListAsync();
+        var groupEdges = await (from e in db.Edges.Current() join g in db.Objects on e.ToId equals g.Id
+                                where e.Predicate == Predicates.MemberOf && e.ToType == ObjectTypes.Group
+                                select new { e.FromId, g.DisplayCode }).ToListAsync();
         var groupsOf = groupEdges.GroupBy(x => x.FromId).ToDictionary(g => g.Key, g => g.Select(x => x.DisplayCode).ToList());
-        var codes = await db.Objects.Where(o => slotRows.Select(s => s.SubjectId).Contains(o.Id) || slotRows.Select(s => s.GroupId).Contains(o.Id))
-            .ToDictionaryAsync(o => o.Id, o => o.DisplayCode);
+        var ids = slotRows.Select(s => s.SubjectId).Concat(slotRows.Select(s => s.GroupId)).Where(x => x.HasValue).Select(x => x!.Value).ToList();
+        var codes = await db.Objects.Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.DisplayCode);
         var manifest = slotRows.Select(s => s.SubjectId is { } sid
             ? new DomainSlot(s.Slot, codes[sid], groupsOf.GetValueOrDefault(sid) ?? [])
             : new DomainSlot(s.Slot, null, [codes[s.GroupId!.Value]])).ToList();
-        var anonymousGroups = manifest.Where(s => s.SubjectId is null).SelectMany(s => s.Groups).ToHashSet();
-        var individualCodes = manifest.Where(s => s.SubjectId is not null).Select(s => s.SubjectId!).ToHashSet();
+        return new(slotRows, manifest, groupsOf,
+            manifest.Where(s => s.SubjectId is null).SelectMany(s => s.Groups).ToHashSet(),
+            manifest.Where(s => s.SubjectId is not null).Select(s => s.SubjectId!).ToHashSet());
+    }
 
-        // Observations: one domain observation per counted unit.
-        var evidence = await HouseholdEndpoints.NewEvidence(db, ctx.Actor, "manual_count",
-            b.Note ?? $"{(b.Complete.Value ? "Complete" : "Partial")} {stage} count of {loadObj.DisplayCode}: {scope}.", at, ctx.Now);
-        var checkpoint = new CheckpointRecord
-        {
-            Id = Guid.NewGuid(), HouseholdId = h, LoadId = load.Id, Sequence = (previous?.Sequence ?? 0) + 1, Stage = stage,
-            Scope = scope, Complete = b.Complete.Value, LocationId = location?.Id, EvidenceId = evidence.Id, OccurredAt = at,
-        };
-        var records = new List<(ObservationRecord Row, List<string> UnitIds)>();
-        var domainObs = new List<DomainObservation>();
-        var inputs = b.Observations ?? [];
+    /// <summary>One observation line, resolved: what was seen and how many.</summary>
+    internal sealed record ObsLine(string Kind, Guid? SubjectId, string? SubjectCode, Guid? GroupId, string? GroupCode, int Quantity, string? Description);
+
+    internal static async Task<List<ObsLine>> ParseObservations(SockDb db, ObservationInput[] inputs)
+    {
         if (inputs.Length > 500) throw ApiError.BadRequest("At most 500 observation lines per checkpoint.");
+        var lines = new List<ObsLine>();
         for (var i = 0; i < inputs.Length; i++)
         {
             var x = inputs[i];
             var qty = x.Quantity ?? 1;
             if (qty is < 1 or > 200) throw ApiError.BadRequest($"observations[{i}].quantity must be between 1 and 200.");
-            var row = new ObservationRecord
-            {
-                Id = Guid.NewGuid(), HouseholdId = h, CheckpointId = checkpoint.Id, Quantity = qty,
-                Description = x.Description?.Trim() is { Length: > 0 } d ? d[..Math.Min(d.Length, 200)] : null, EvidenceId = evidence.Id,
-            };
-            string group;
-            string? subjectCode = null;
+            var description = x.Description?.Trim() is { Length: > 0 } d ? d[..Math.Min(d.Length, 200)] : null;
             if (x.SubjectId is not null)
             {
                 var sock = await Objects.Resolve(db, x.SubjectId, $"observations[{i}].subjectId", ObjectTypes.Sock);
                 if (qty != 1) throw ApiError.BadRequest($"observations[{i}]: an identified sock has quantity one.");
-                if (records.Any(r => r.Row.SubjectId == sock.Id)) throw ApiError.BadRequest($"{sock.DisplayCode} is listed twice in one checkpoint.");
-                row.Kind = "identified"; row.SubjectId = sock.Id; subjectCode = sock.DisplayCode;
-                // A registered sock that the manifest only knows anonymously fills a slot of its group.
-                group = individualCodes.Contains(sock.DisplayCode) ? ""
-                    : groupsOf.GetValueOrDefault(sock.Id)?.FirstOrDefault(anonymousGroups.Contains) ?? UnknownGroup;
+                if (lines.Any(l => l.SubjectId == sock.Id)) throw ApiError.BadRequest($"{sock.DisplayCode} is listed twice in one checkpoint.");
+                lines.Add(new("identified", sock.Id, sock.DisplayCode, null, null, 1, description));
             }
             else if (x.GroupId is not null)
             {
                 var g = await Objects.Resolve(db, x.GroupId, $"observations[{i}].groupId", ObjectTypes.Group);
-                row.Kind = "group"; row.GroupId = g.Id; group = g.DisplayCode;
+                lines.Add(new("group", null, null, g.Id, g.DisplayCode, qty, description));
             }
-            else if (x.Kind is "unknown")
-            {
-                row.Kind = "unknown"; group = UnknownGroup;
-            }
-            else if (x.Kind is "unspecified")
-            {
-                row.Kind = "unspecified"; group = AnyGroup;
-            }
+            else if (x.Kind is "unknown" or "unspecified") lines.Add(new(x.Kind, null, null, null, null, qty, description));
             else throw ApiError.BadRequest($"observations[{i}] needs a subjectId, a groupId, or kind \"unknown\" (a sock that matches nothing registered) or \"unspecified\" (counted without checking identity).");
+        }
+        return lines;
+    }
 
+    internal static async Task<List<ObsLine>> LinesFromRows(SockDb db, Guid checkpointId)
+    {
+        var rows = await db.Observations.Where(o => o.CheckpointId == checkpointId).OrderBy(o => o.Id).ToListAsync();
+        var ids = rows.Select(r => r.SubjectId).Concat(rows.Select(r => r.GroupId)).Where(x => x.HasValue).Select(x => x!.Value).ToList();
+        var codes = await db.Objects.Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.DisplayCode);
+        return rows.Select(r => new ObsLine(r.Kind, r.SubjectId, r.SubjectId is { } s ? codes[s] : null,
+            r.GroupId, r.GroupId is { } g ? codes[g] : null, r.Quantity, r.Description)).ToList();
+    }
+
+    /// <summary>Turns observation lines into rows and reconciles them against the manifest.</summary>
+    internal static (ReconcileResult Result, CheckpointResult Stored, List<ObservationRecord> Rows) Reconcile(
+        ManifestContext m, CheckpointRecord checkpoint, List<ObsLine> lines)
+    {
+        var records = new List<(ObservationRecord Row, List<string> Units)>();
+        var domainObs = new List<DomainObservation>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var x = lines[i];
+            var row = new ObservationRecord
+            {
+                Id = Guid.NewGuid(), HouseholdId = checkpoint.HouseholdId, CheckpointId = checkpoint.Id, Quantity = x.Quantity,
+                Kind = x.Kind, SubjectId = x.SubjectId, GroupId = x.GroupId, Description = x.Description, EvidenceId = checkpoint.EvidenceId,
+            };
+            var group = x.Kind switch
+            {
+                // A registered sock that the manifest only knows anonymously fills a slot of its group.
+                "identified" => m.IndividualCodes.Contains(x.SubjectCode!) ? ""
+                    : m.GroupsOf.GetValueOrDefault(x.SubjectId!.Value)?.FirstOrDefault(m.AnonymousGroups.Contains) ?? UnknownGroup,
+                "group" => x.GroupCode!,
+                "unknown" => UnknownGroup,
+                _ => AnyGroup,
+            };
             var units = new List<string>();
-            for (var k = 0; k < qty; k++)
+            for (var k = 0; k < x.Quantity; k++)
             {
                 var id = $"o{i}.{k}";
                 units.Add(id);
-                domainObs.Add(group == "" ? new DomainObservation(id, SubjectId: subjectCode) : new DomainObservation(id, Group: group));
+                domainObs.Add(group == "" ? new DomainObservation(id, SubjectId: x.SubjectCode) : new DomainObservation(id, Group: group));
             }
             records.Add((row, units));
         }
 
-        var result = Reconciler.Reconcile(manifest, new Sock.Domain.Checkpoint(checkpoint.Complete, domainObs));
+        var result = Reconciler.Reconcile(m.Manifest, new Sock.Domain.Checkpoint(checkpoint.Complete, domainObs));
         var surplusIds = result.SurplusObservations.ToHashSet();
         foreach (var (row, units) in records)
         {
             row.UnassignedQuantity = checkpoint.Complete ? units.Count(surplusIds.Contains) : 0;
             row.Status = !checkpoint.Complete ? ObservationStatus.Partial : row.UnassignedQuantity > 0 ? ObservationStatus.Unassigned : ObservationStatus.Matched;
-            db.Observations.Add(row);
         }
         var summary = result.Status switch
         {
@@ -283,29 +281,121 @@ public static class LoadEndpoints
             result.Matched, result.Shortage, result.Surplus, result.LowerBound, result.SubjectKind.ToString().ToLowerInvariant(),
             result.DefinitelyMissing, result.PossiblyMissing, summary);
         checkpoint.Result = Json.Write(stored);
+        return (result, stored, records.Select(r => r.Row).ToList());
+    }
 
-        load.Stage = stage;
+    /// <summary>Checks that a count at this time and stage keeps the load's stages in occurrence order.</summary>
+    internal static void RequireStageOrder(IEnumerable<CheckpointRecord> others, string stage, DateTimeOffset at)
+    {
+        var list = others.ToList();
+        var before = list.Where(c => c.OccurredAt <= at).MaxBy(c => (c.OccurredAt, c.Sequence));
+        var after = list.Where(c => c.OccurredAt > at).MinBy(c => (c.OccurredAt, c.Sequence));
+        var i = LoadStages.IndexOf(stage);
+        if ((before is not null && i < LoadStages.IndexOf(before.Stage)) || (after is not null && i > LoadStages.IndexOf(after.Stage)))
+            throw ApiError.Unprocessable(
+                $"A {stage} count at that time would put the load's stages out of order"
+                + (before is not null ? $" (after {Labels.Checkpoint(before.Sequence)}, {before.Stage})" : "")
+                + (after is not null ? $" (before {Labels.Checkpoint(after.Sequence)}, {after.Stage})" : "") + ".");
+    }
+
+    static async Task<CommandResult> Checkpoint(SockDb db, string idOrCode, CommandContext<RecordCheckpoint> ctx)
+    {
+        var b = ctx.Body;
+        var h = ctx.Actor.HouseholdId;
+        var loadObj = await ResolveLoad(db, idOrCode);
+        var load = await db.Loads.SingleAsync(l => l.Id == loadObj.Id);
+        if (ctx.ExpectedVersion != load.Version) throw ApiError.Stale(load.Version);
+
+        var stage = b.Stage == "intake" ? LoadStages.Planned : b.Stage;
+        if (stage is null || stage == LoadStages.Reconciled || LoadStages.IndexOf(stage) < 0)
+            throw ApiError.BadRequest("stage must be intake (planned), washing, transferring, drying or folding.");
+        var scope = (b.Scope ?? "").Trim();
+        if (scope.Length is 0 or > 200) throw ApiError.BadRequest("scope is required even for an incomplete count, for example \"whole basket\" or \"photo of the folding surface\".");
+        if (b.Complete is null) throw ApiError.BadRequest("complete is required: was every item in scope counted?");
+        var at = b.OccurredAt ?? ctx.Now;
+        if (at > ctx.Now.AddMinutes(5)) throw ApiError.BadRequest("A checkpoint cannot occur in the future.");
+        if (at < load.OpenedAt) throw ApiError.Unprocessable("A checkpoint cannot occur before the load was opened.");
+
+        var current = await db.Checkpoints.Where(c => c.LoadId == load.Id && c.SupersededAt == null).ToListAsync();
+        var latest = current.MaxBy(c => (c.OccurredAt, c.Sequence));
+        // A count that happened before the latest one is late evidence: it is placed where it
+        // happened and attached to the load's cases, but the latest count still decides them.
+        var late = latest is not null && at < latest.OccurredAt;
+        if (load.SkippedStages.Contains(stage)) throw ApiError.Unprocessable($"The {stage} stage was recorded as skipped for this load.");
+        if (late)
+        {
+            if (b.SkippedStages is { Length: > 0 }) throw ApiError.BadRequest("Skipped stages are recorded with the count that skips them, not with a late count.");
+            RequireStageOrder(current, stage, at);
+        }
+        else
+        {
+            if (load.Stage == LoadStages.Reconciled) throw ApiError.Unprocessable($"Load {loadObj.DisplayCode} is already reconciled.");
+            if (LoadStages.IndexOf(stage) < LoadStages.IndexOf(load.Stage))
+                throw ApiError.Unprocessable($"A {stage} checkpoint cannot follow the {load.Stage} stage. If it happened earlier, give its real occurredAt; if a count was wrong, correct it.",
+                    "occurredAt before the later checkpoint, or a correction");
+            foreach (var skip in b.SkippedStages ?? [])
+            {
+                var i = LoadStages.IndexOf(skip);
+                if (i <= LoadStages.IndexOf(load.Stage) || i >= LoadStages.IndexOf(stage))
+                    throw ApiError.BadRequest($"Skipped stage '{skip}' must lie between the current stage and {stage}.");
+                if (!load.SkippedStages.Contains(skip)) load.SkippedStages = [.. load.SkippedStages, skip];
+            }
+        }
+        SockObject? location = b.LocationId is null ? null
+            : await Objects.Resolve(db, b.LocationId, "locationId", ObjectTypes.Appliance, ObjectTypes.Container, ObjectTypes.Place, ObjectTypes.Garment);
+
+        var manifest = await ReadManifest(db, load.Id);
+        var lines = await ParseObservations(db, b.Observations ?? []);
+        var evidence = await HouseholdEndpoints.NewEvidence(db, ctx.Actor, "manual_count",
+            b.Note ?? $"{(b.Complete.Value ? "Complete" : "Partial")} {stage} count of {loadObj.DisplayCode}: {scope}.", at, ctx.Now);
+        var sequence = (await db.Checkpoints.Where(c => c.LoadId == load.Id).MaxAsync(c => (int?)c.Sequence) ?? 0) + 1;
+        var checkpoint = new CheckpointRecord
+        {
+            Id = Guid.NewGuid(), HouseholdId = h, LoadId = load.Id, Sequence = sequence, Stage = stage,
+            Scope = scope, Complete = b.Complete.Value, LocationId = location?.Id, EvidenceId = evidence.Id, OccurredAt = at, RecordedAt = ctx.Now,
+        };
+        var (result, stored, rows) = Reconcile(manifest, checkpoint, lines);
+
+        if (!late) load.Stage = stage;
         load.Version++;
         var ev = EventLog.Append(db, h, load.Id, load.Version, "CheckpointRecorded",
-            new { sequence = checkpoint.Sequence, stage, scope, complete = checkpoint.Complete, evidence = evidence.Code, result = stored },
+            new { sequence, stage, scope, complete = checkpoint.Complete, evidence = evidence.Code, late, result = stored },
             ctx.Actor.MemberId, at, ctx.Now);
         checkpoint.EventId = ev.Id;
         db.Checkpoints.Add(checkpoint);
+        db.Observations.AddRange(rows);
         await db.SaveChangesAsync();
 
-        var changes = checkpoint.Complete ? await ApplyToCases(db, load, loadObj, checkpoint, result, manifest, slotRows, ctx) : new CaseChanges();
-        if (checkpoint.Complete && await CaseOps.MaybeReconcileLoad(db, load.Id))
+        var changes = new CaseChanges();
+        if (late)
         {
-            load.Version++;
-            EventLog.Append(db, h, load.Id, load.Version, "LoadReconciled", new { checkpoint = checkpoint.Sequence }, ctx.Actor.MemberId, at, ctx.Now);
+            foreach (var c in await db.Cases.Where(c => c.LoadId == load.Id).OrderBy(c => c.Number).ToListAsync())
+            {
+                CaseOps.Annotate(db, c, "LateEvidenceAttached", new
+                {
+                    checkpoint = sequence, stage, evidence = evidence.Code, occurredAt = at,
+                    minutesLate = (int)(ctx.Now - at).TotalMinutes, summary = stored.Summary,
+                }, ctx.Actor, ctx.Now);
+                changes.Annotated.Add(Db.CaseNumber(c.Number));
+            }
+        }
+        else if (checkpoint.Complete)
+        {
+            changes = await ApplyToCases(db, load, loadObj, checkpoint, result, manifest.SlotRows, ctx.Actor, ctx.Now, closure: null);
+            if (await CaseOps.MaybeReconcileLoad(db, load.Id))
+            {
+                load.Version++;
+                EventLog.Append(db, h, load.Id, load.Version, "LoadReconciled", new { checkpoint = sequence }, ctx.Actor.MemberId, at, ctx.Now);
+            }
         }
         await db.SaveChangesAsync();
 
         return new CommandResult(201, new
         {
-            load = loadObj.DisplayCode, loadVersion = load.Version, loadStage = load.Stage, eventId = ev.Id,
-            checkpoint = new { sequence = checkpoint.Sequence, label = Labels.Checkpoint(checkpoint.Sequence), stage, scope, complete = checkpoint.Complete, evidence = evidence.Code, result = stored },
+            load = loadObj.DisplayCode, loadVersion = load.Version, loadStage = load.Stage, eventId = ev.Id, late,
+            checkpoint = new { sequence, label = Labels.Checkpoint(sequence), stage, scope, complete = checkpoint.Complete, evidence = evidence.Code, result = stored },
             cases = changes,
+            notice = late ? $"Entered late: {Labels.Checkpoint(sequence)} is placed at {Clock.Local(at, await Tz(db, h)):HH:mm}, where it happened. The latest count still decides the load's cases." : null,
         }, load.Version, $"/api/v1/loads/{load.Id}");
     }
 
@@ -316,18 +406,22 @@ public static class LoadEndpoints
         public List<string> Refined { get; } = [];
         public List<string> Closed { get; } = [];
         public List<string> Unchanged { get; } = [];
+        public List<string> Annotated { get; } = [];
     }
+
+    /// <summary>How cases that a count no longer supports are closed when a correction, not a recount, removed the shortage.</summary>
+    internal sealed record CorrectionClosure(Guid CorrectionId, string EvidenceCode, string Reason);
 
     /// <summary>
     /// One active case per load and subject. A repeated count never opens a second case; a
     /// newly available individual ID refines an existing group case; a balanced count closes
     /// whatever it accounts for.
     /// </summary>
-    static async Task<CaseChanges> ApplyToCases(SockDb db, Load load, SockObject loadObj, CheckpointRecord cp, ReconcileResult r,
-        List<DomainSlot> manifest, List<ManifestSlotRecord> slotRows, CommandContext<RecordCheckpoint> ctx)
+    internal static async Task<CaseChanges> ApplyToCases(SockDb db, Load load, SockObject loadObj, CheckpointRecord cp, ReconcileResult r,
+        List<ManifestSlotRecord> slotRows, Actor actor, DateTimeOffset now, CorrectionClosure? closure)
     {
         var changes = new CaseChanges();
-        var h = ctx.Actor.HouseholdId;
+        var h = actor.HouseholdId;
         var active = await db.Cases.Where(c => c.LoadId == load.Id && c.Status != CaseStatuses.Closed).OrderBy(c => c.Number).ToListAsync();
         var touched = new HashSet<Guid>();
         var basis = new { checkpoint = cp.Sequence, stage = cp.Stage, expected = r.ExpectedQuantity, matched = r.Matched, shortage = r.Shortage };
@@ -340,14 +434,14 @@ public static class LoadEndpoints
                 var existing = active.FirstOrDefault(c => c.SubjectId == sockId);
                 if (existing is not null) { touched.Add(existing.Id); changes.Unchanged.Add(Db.CaseNumber(existing.Number)); continue; }
 
-                var sockGroups = await db.Edges.Where(e => e.FromId == sockId && e.Predicate == Predicates.MemberOf && e.ToType == ObjectTypes.Group && e.ValidTo == null)
+                var sockGroups = await db.Edges.Where(e => e.FromId == sockId && e.Predicate == Predicates.MemberOf && e.ToType == ObjectTypes.Group && e.ValidTo == null && e.SupersededAt == null)
                     .Select(e => e.ToId).ToListAsync();
                 var groupCase = active.FirstOrDefault(c => c.SubjectKind == "group" && sockGroups.Contains(c.SubjectId) && !touched.Contains(c.Id));
                 if (groupCase is not null && groupCase.MissingQuantity == 1)
                 {
                     groupCase.SubjectId = sockId;
                     groupCase.SubjectKind = "individual";
-                    CaseOps.Bump(db, groupCase, "CaseRefined", new { basis, subject = slot }, ctx.Actor, cp.OccurredAt, ctx.Now);
+                    CaseOps.Bump(db, groupCase, "CaseRefined", new { basis, subject = slot }, actor, cp.OccurredAt, now);
                     touched.Add(groupCase.Id);
                     changes.Refined.Add(Db.CaseNumber(groupCase.Number));
                     continue;
@@ -355,11 +449,11 @@ public static class LoadEndpoints
                 if (groupCase is not null)
                 {
                     groupCase.MissingQuantity--;
-                    CaseOps.Bump(db, groupCase, "ShortageUpdated", new { basis, missingQuantity = groupCase.MissingQuantity, refinedTo = slot }, ctx.Actor, cp.OccurredAt, ctx.Now);
+                    CaseOps.Bump(db, groupCase, "ShortageUpdated", new { basis, missingQuantity = groupCase.MissingQuantity, refinedTo = slot }, actor, cp.OccurredAt, now);
                     touched.Add(groupCase.Id);
                     changes.Updated.Add(Db.CaseNumber(groupCase.Number));
                 }
-                var opened = await CaseOps.Open(db, h, load.Id, sockId, "individual", 1, cp, ctx.Actor, ctx.Now, new { basis, subject = slot });
+                var opened = await CaseOps.Open(db, h, load.Id, sockId, "individual", 1, cp, actor, now, new { basis, subject = slot });
                 touched.Add(opened.Id);
                 changes.Opened.Add(Db.CaseNumber(opened.Number));
             }
@@ -374,7 +468,7 @@ public static class LoadEndpoints
             var existing = active.FirstOrDefault(c => c.SubjectId == subject.Id);
             if (existing is null)
             {
-                var opened = await CaseOps.Open(db, h, load.Id, subject.Id, kind, r.Shortage, cp, ctx.Actor, ctx.Now,
+                var opened = await CaseOps.Open(db, h, load.Id, subject.Id, kind, r.Shortage, cp, actor, now,
                     new { basis, subject = subject.DisplayCode, possiblyMissing = r.PossiblyMissing });
                 touched.Add(opened.Id);
                 changes.Opened.Add(Db.CaseNumber(opened.Number));
@@ -385,7 +479,7 @@ public static class LoadEndpoints
                 if (existing.MissingQuantity != r.Shortage)
                 {
                     existing.MissingQuantity = r.Shortage;
-                    CaseOps.Bump(db, existing, "ShortageUpdated", new { basis, missingQuantity = r.Shortage }, ctx.Actor, cp.OccurredAt, ctx.Now);
+                    CaseOps.Bump(db, existing, "ShortageUpdated", new { basis, missingQuantity = r.Shortage }, actor, cp.OccurredAt, now);
                     changes.Updated.Add(Db.CaseNumber(existing.Number));
                 }
                 else changes.Unchanged.Add(Db.CaseNumber(existing.Number));
@@ -399,9 +493,14 @@ public static class LoadEndpoints
         {
             var accounted = c.SubjectKind == "load" ? r.Shortage == 0 : !stillPossiblyMissing.Contains(c.SubjectId);
             if (!accounted) { changes.Unchanged.Add(Db.CaseNumber(c.Number)); continue; }
-            await CaseOps.Close(db, c, Dispositions.CountReconciled,
-                new { reason = Dispositions.CountReconciled, basis, evidence = (await db.Evidence.SingleAsync(e => e.Id == cp.EvidenceId)).Code },
-                ctx.Actor, cp.OccurredAt, ctx.Now);
+            if (closure is null)
+                await CaseOps.Close(db, c, Dispositions.CountReconciled,
+                    new { reason = Dispositions.CountReconciled, basis, evidence = (await db.Evidence.SingleAsync(e => e.Id == cp.EvidenceId)).Code },
+                    actor, cp.OccurredAt, now);
+            else
+                await CaseOps.Close(db, c, Dispositions.FalseAlarm,
+                    new { reason = Dispositions.FalseAlarm, via = "correction", correction = closure.CorrectionId, evidence = closure.EvidenceCode, note = closure.Reason, basis },
+                    actor, now, now);
             changes.Closed.Add(Db.CaseNumber(c.Number));
         }
         return changes;
